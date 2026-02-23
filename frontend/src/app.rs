@@ -103,9 +103,20 @@ pub fn app() -> Html {
     html! {
         <div style="min-height: 100vh; background: #f9fafb;">
             <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
-                <h1 style="margin: 0 0 20px 0; color: #111827;">
-                    {"Message Watcher"}
-                </h1>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h1 style="margin: 0; color: #111827;">
+                        {"Message Watcher"}
+                    </h1>
+                    <button
+                        onclick={{
+                            let show_controls = show_controls.clone();
+                            move |_| show_controls.set(!*show_controls)
+                        }}
+                        style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px; font-weight: 500;"
+                    >
+                        {"⚙️ Controls "} {if *show_controls { "▲" } else { "▼" }}
+                    </button>
+                </div>
 
                 // Status bar
                 <div style="background: white; border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid #e5e7eb;">
