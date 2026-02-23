@@ -1,9 +1,10 @@
-use crate::{FileState, MessageEvent, WatcherConfig};
-use message_extractor::ExtractorRegistry;
+use crate::{extract_new_messages, FileState, MessageEvent, WatcherConfig};
+use message_extractor::{ExtractorRegistry, Provider};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
+use tracing::{error, info, warn};
 
 pub type StateMap = Arc<RwLock<HashMap<PathBuf, FileState>>>;
 
@@ -42,5 +43,64 @@ impl WatcherState {
 
     pub fn registry(&self) -> &ExtractorRegistry {
         &self.registry
+    }
+
+    /// Handle a file system event for a specific file
+    pub async fn handle_file_event(&self, path: &Path, provider: Provider) {
+        info!("Handling file event: {:?}", path);
+
+        // Get the extractor for this provider
+        let extractor = match self.registry.get(provider) {
+            Some(ext) => ext,
+            None => {
+                error!("No extractor found for provider: {:?}", provider);
+                return;
+            }
+        };
+
+        // Extract all messages from file
+        let all_messages = match extractor.extract_messages(path).await {
+            Ok(msgs) => msgs,
+            Err(e) => {
+                error!("Failed to extract messages from {:?}: {}", path, e);
+                return;
+            }
+        };
+
+        let current_count = all_messages.len();
+
+        // Check previous state
+        let states = self.file_states.read().await;
+        let previous_count = states.get(path).map(|s| s.message_count()).unwrap_or(0);
+        drop(states);
+
+        // Extract new messages
+        let new_messages = extract_new_messages(all_messages, previous_count);
+
+        if new_messages.is_empty() {
+            info!("No new messages in {:?}", path);
+        } else {
+            info!("Found {} new messages in {:?}", new_messages.len(), path);
+
+            // Broadcast each new message
+            for message in new_messages {
+                let event = MessageEvent::new(
+                    provider,
+                    path.display().to_string(),
+                    message,
+                );
+
+                if let Err(e) = self.event_tx.send(event) {
+                    warn!("Failed to send event (no receivers?): {}", e);
+                }
+            }
+        }
+
+        // Update state
+        let mut states = self.file_states.write().await;
+        states
+            .entry(path.to_path_buf())
+            .and_modify(|s| s.update(current_count))
+            .or_insert_with(|| FileState::new(current_count));
     }
 }
