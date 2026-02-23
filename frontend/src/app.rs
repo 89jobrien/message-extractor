@@ -120,7 +120,7 @@ pub fn app() -> Html {
                         } else {
                             html! {
                                 <>
-                                    { for messages.iter().map(render_message) }
+                                    { for messages.iter().filter(is_conversational).map(render_message) }
                                 </>
                             }
                         }
@@ -158,4 +158,21 @@ fn render_message(event: &MessageEvent) -> Html {
             </div>
         </div>
     }
+}
+
+/// Filters for conversational messages between user and assistant.
+///
+/// Excludes:
+/// - System messages  
+/// - Messages containing XML tags (e.g., </thinking>, <observation/>)
+fn is_conversational(event: &&MessageEvent) -> bool {
+    // Check role is user or assistant (exclude system)
+    let role = &event.message.role;
+    if role != "user" && role != "User" && 
+       role != "assistant" && role != "Assistant" {
+        return false;
+    }
+
+    // Check content doesn't contain XML tags
+    !event.message.content.contains("</") && !event.message.content.contains("/>")
 }
