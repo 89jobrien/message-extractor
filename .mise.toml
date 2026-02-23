@@ -209,5 +209,35 @@ run = [
     "cd message-watcher && cargo test"
 ]
 
+
+# Frontend Tasks
+[tasks."frontend:serve"]
+description = "Run frontend dev server with hot reload"
+dir = "frontend"
+run = "mise exec -- trunk serve"
+
+[tasks."frontend:build"]
+description = "Build frontend for development"
+dir = "frontend"
+run = "mise exec -- trunk build"
+
+[tasks."frontend:build-release"]
+description = "Build optimized frontend for production"
+dir = "frontend"
+run = "mise exec -- trunk build --release"
+
+[tasks."frontend:clean"]
+description = "Clean frontend build artifacts"
+dir = "frontend"
+run = "mise exec -- trunk clean"
+
+[tasks."dev:fullstack"]
+description = "Run both backend and frontend (requires two terminals)"
+run = [
+    "echo 'Terminal 1: mise run watcher:run'",
+    "echo 'Terminal 2: mise run frontend:serve'",
+    "echo 'Open http://localhost:8080'"
+]
+
 [env]
 RUST_BACKTRACE = "1"
