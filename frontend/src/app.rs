@@ -1,10 +1,87 @@
 use crate::types::{ConnectionStatus, MessageEvent};
+use gloo_console as console;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::JsCast;
+use web_sys::EventSource;
 use yew::prelude::*;
 
 #[function_component(App)]
 pub fn app() -> Html {
-    let _messages = use_state(Vec::<MessageEvent>::new);  // Will be used in Task 4
+    let messages = use_state(Vec::<MessageEvent>::new);
     let connection_status = use_state(|| ConnectionStatus::Connecting);
+    let event_source = use_state(|| None::<EventSource>);
+
+    // Set up SSE connection
+    {
+        let messages = messages.clone();
+        let connection_status = connection_status.clone();
+        let event_source = event_source.clone();
+
+        use_effect_with((), move |_| {
+            console::log!("Setting up EventSource connection...");
+
+            let es = EventSource::new("http://localhost:3030/events").ok();
+            
+            if es.is_none() {
+                console::error!("Failed to create EventSource");
+                connection_status.set(ConnectionStatus::Error("Failed to connect".to_string()));
+                return;
+            }
+            
+            let es = es.unwrap();
+
+            // onopen handler
+            {
+                let connection_status = connection_status.clone();
+                let onopen = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+                    console::log!("SSE connection opened");
+                    connection_status.set(ConnectionStatus::Connected);
+                }) as Box<dyn FnMut(_)>);
+                es.set_onopen(Some(onopen.as_ref().unchecked_ref()));
+                onopen.forget();
+            }
+
+            // onmessage handler
+            {
+                let messages = messages.clone();
+                let onmessage = Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
+                    if let Some(data) = event.data().as_string() {
+                        console::log!("Received message:", &data);
+                        match serde_json::from_str::<MessageEvent>(&data) {
+                            Ok(msg) => {
+                                let mut current = (*messages).clone();
+                                current.push(msg);
+                                messages.set(current);
+                            }
+                            Err(e) => {
+                                console::error!("Failed to parse message:", format!("{:?}", e));
+                            }
+                        }
+                    }
+                }) as Box<dyn FnMut(_)>);
+                es.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
+                onmessage.forget();
+            }
+
+            // onerror handler
+            {
+                let connection_status = connection_status.clone();
+                let onerror = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+                    console::error!("SSE connection error");
+                    connection_status.set(ConnectionStatus::Error("Connection error".to_string()));
+                }) as Box<dyn FnMut(_)>);
+                es.set_onerror(Some(onerror.as_ref().unchecked_ref()));
+                onerror.forget();
+            }
+
+            event_source.set(Some(es));
+
+            // Cleanup on unmount
+            || {
+                console::log!("Cleaning up EventSource");
+            }
+        });
+    }
 
     html! {
         <div style="min-height: 100vh; background: #f9fafb;">
@@ -25,8 +102,47 @@ pub fn app() -> Html {
 
                 // Message list
                 <div style="display: flex; flex-direction: column; gap: 12px;">
-                    <p style="color: #6b7280;">{"Waiting for messages..."}</p>
+                    {
+                        if messages.is_empty() {
+                            html! { <p style="color: #6b7280;">{"Waiting for messages..."}</p> }
+                        } else {
+                            html! {
+                                <>
+                                    { for messages.iter().map(render_message) }
+                                </>
+                            }
+                        }
+                    }
                 </div>
+            </div>
+        </div>
+    }
+}
+
+fn render_message(event: &MessageEvent) -> Html {
+    html! {
+        <div style="background: white; border-radius: 8px; padding: 16px; border: 1px solid #e5e7eb;">
+            <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
+                <span style="background: #3b82f6; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 500;">
+                    { &event.provider }
+                </span>
+                <span style="color: #6b7280; font-size: 14px;">
+                    { &event.message.role }
+                </span>
+                {
+                    if let Some(ts) = &event.message.timestamp {
+                        html! {
+                            <span style="color: #9ca3af; font-size: 12px;">
+                                { format!("• {}", ts) }
+                            </span>
+                        }
+                    } else {
+                        html! {}
+                    }
+                }
+            </div>
+            <div style="font-family: monospace; white-space: pre-wrap; color: #111827;">
+                { &event.message.content }
             </div>
         </div>
     }
