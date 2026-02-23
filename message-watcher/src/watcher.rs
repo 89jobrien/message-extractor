@@ -12,7 +12,7 @@ pub type StateMap = Arc<RwLock<HashMap<PathBuf, FileState>>>;
 
 pub struct WatcherState {
     config: WatcherConfig,
-    registry: ExtractorRegistry,
+    registry: Arc<ExtractorRegistry>,
     file_states: StateMap,
     event_tx: broadcast::Sender<MessageEvent>,
 }
@@ -23,7 +23,7 @@ impl WatcherState {
 
         let state = Self {
             config,
-            registry: ExtractorRegistry::new(),
+            registry: Arc::new(ExtractorRegistry::new()),
             file_states: Arc::new(RwLock::new(HashMap::new())),
             event_tx: tx,
         };
@@ -44,7 +44,7 @@ impl WatcherState {
     }
 
     pub fn registry(&self) -> &ExtractorRegistry {
-        &self.registry
+        &*self.registry
     }
 
     /// Determine which provider a file path belongs to
@@ -202,7 +202,7 @@ impl WatcherState {
         Ok(())
     }
 
-    async fn handle_event(&self, event: Event) {
+    async fn handle_event(self: &Arc<Self>, event: Event) {
         match event.kind {
             EventKind::Create(_) | EventKind::Modify(_) => {
                 for path in event.paths {
@@ -218,7 +218,7 @@ impl WatcherState {
                         }
                     };
 
-                    let state = self.clone();
+                    let state = Arc::clone(self);
                     tokio::spawn(async move {
                         state.handle_file_event(&path, provider).await;
                     });
@@ -226,14 +226,5 @@ impl WatcherState {
             }
             _ => {}
         }
-    }
-
-    fn clone(&self) -> Arc<Self> {
-        Arc::new(Self {
-            config: self.config.clone(),
-            registry: ExtractorRegistry::new(),
-            file_states: self.file_states.clone(),
-            event_tx: self.event_tx.clone(),
-        })
     }
 }
