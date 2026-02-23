@@ -128,9 +128,19 @@ pub fn app() -> Html {
                                         <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
                                             {"Filter Mode"}
                                         </label>
-                                        <select style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;">
-                                            <option>{"Conversational"}</option>
-                                            <option>{"Show All"}</option>
+                                        <select
+                                            onchange={{
+                                                let show_filtered = show_filtered.clone();
+                                                move |e: Event| {
+                                                    let target = e.target().unwrap();
+                                                    let select = target.dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+                                                    show_filtered.set(select.value() == "conversational");
+                                                }
+                                            }}
+                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                        >
+                                            <option value="conversational" selected={*show_filtered}>{"Conversational"}</option>
+                                            <option value="all" selected={!*show_filtered}>{"Show All"}</option>
                                         </select>
                                     </div>
                                     <div>
@@ -185,7 +195,9 @@ pub fn app() -> Html {
                         } else {
                             html! {
                                 <>
-                                    { for messages.iter().filter(is_conversational).map(render_message) }
+                                    { for messages.iter()
+                                        .filter(|m| !*show_filtered || is_conversational(m))
+                                        .map(render_message) }
                                 </>
                             }
                         }
