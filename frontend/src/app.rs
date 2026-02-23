@@ -351,8 +351,8 @@ fn render_message(event: &MessageEvent) -> Html {
                     }
                 }
             </div>
-            <div style="font-family: monospace; white-space: pre-wrap; color: var(--text-color);">
-                { &event.message.content }
+            <div style="color: var(--text-color);">
+                { highlight_code(&event.message.content) }
             </div>
         </div>
     }
@@ -483,4 +483,61 @@ fn get_providers(messages: &[MessageEvent]) -> Vec<String> {
         .collect();
     providers.sort();
     providers
+}
+
+/// Apply basic syntax highlighting to code blocks
+fn highlight_code(content: &str) -> Html {
+    if !content.contains("```") {
+        return html! { <pre style="font-family: monospace; white-space: pre-wrap; margin: 0;">{ content }</pre> };
+    }
+
+    let mut parts = Vec::new();
+    let mut remaining = content;
+
+    while let Some(start) = remaining.find("```") {
+        // Add text before code block
+        if start > 0 {
+            parts.push(html! { <span>{ &remaining[..start] }</span> });
+        }
+
+        remaining = &remaining[start + 3..];
+
+        // Find end of code block
+        if let Some(end) = remaining.find("```") {
+            let code_block = &remaining[..end];
+
+            // Extract language (first line)
+            let (lang, code) = if let Some(newline) = code_block.find('\n') {
+                (&code_block[..newline], &code_block[newline + 1..])
+            } else {
+                ("", code_block)
+            };
+
+            parts.push(html! {
+                <div style="background: #1f2937; border-radius: 6px; padding: 12px; margin: 8px 0;">
+                    {if !lang.is_empty() {
+                        html! { <div style="color: #9ca3af; font-size: 12px; margin-bottom: 8px;">{ lang }</div> }
+                    } else {
+                        html! {}
+                    }}
+                    <pre style="font-family: monospace; white-space: pre-wrap; margin: 0; color: #f9fafb;">
+                        { code }
+                    </pre>
+                </div>
+            });
+
+            remaining = &remaining[end + 3..];
+        } else {
+            // Unclosed code block, treat rest as code
+            parts.push(html! { <pre style="font-family: monospace; white-space: pre-wrap; margin: 0;">{ remaining }</pre> });
+            break;
+        }
+    }
+
+    // Add any remaining text
+    if !remaining.is_empty() {
+        parts.push(html! { <span>{ remaining }</span> });
+    }
+
+    html! { <div>{ for parts }</div> }
 }
