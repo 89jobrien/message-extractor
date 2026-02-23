@@ -1,6 +1,7 @@
 use crate::{extract_new_messages, FileState, MessageEvent, WatcherConfig};
 use message_extractor::{ExtractorRegistry, Provider};
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
@@ -53,6 +54,55 @@ impl WatcherState {
             }
         }
         None
+    }
+
+    /// Initialize file states by scanning all provider directories
+    /// This populates the state map without sending events (fresh start)
+    pub async fn initialize_file_states(&self) {
+        info!("Initializing file states...");
+
+        for (provider, dir) in self.config.provider_paths() {
+            if !dir.exists() {
+                warn!("Provider directory does not exist: {:?}", dir);
+                continue;
+            }
+
+            let entries = match fs::read_dir(dir) {
+                Ok(e) => e,
+                Err(e) => {
+                    error!("Failed to read directory {:?}: {}", dir, e);
+                    continue;
+                }
+            };
+
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+
+                if !path.is_file() {
+                    continue;
+                }
+
+                // Get extractor
+                let extractor = match self.registry.get(*provider) {
+                    Some(ext) => ext,
+                    None => continue,
+                };
+
+                // Extract messages to get count
+                match extractor.extract_messages(&path).await {
+                    Ok(messages) => {
+                        let mut states = self.file_states.write().await;
+                        states.insert(path.clone(), FileState::new(messages.len()));
+                        info!("Initialized {:?} with {} messages", path, messages.len());
+                    }
+                    Err(e) => {
+                        warn!("Failed to initialize {:?}: {}", path, e);
+                    }
+                }
+            }
+        }
+
+        info!("File state initialization complete");
     }
 
     /// Handle a file system event for a specific file
