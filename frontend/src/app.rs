@@ -147,8 +147,29 @@ pub fn app() -> Html {
                                         <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
                                             {"Provider"}
                                         </label>
-                                        <select style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;">
-                                            <option>{"All"}</option>
+                                        <select
+                                            onchange={{
+                                                let selected_provider = selected_provider.clone();
+                                                move |e: Event| {
+                                                    let target = e.target().unwrap();
+                                                    let select = target.dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+                                                    let value = select.value();
+                                                    selected_provider.set(if value.is_empty() { None } else { Some(value) });
+                                                }
+                                            }}
+                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                        >
+                                            <option value="" selected={selected_provider.is_none()}>{"All"}</option>
+                                            {
+                                                for get_providers(&messages).iter().map(|p| {
+                                                    let is_selected = selected_provider.as_ref() == Some(p);
+                                                    html! {
+                                                        <option value={p.clone()} selected={is_selected}>
+                                                            {p.clone()}
+                                                        </option>
+                                                    }
+                                                })
+                                            }
                                         </select>
                                     </div>
                                     <div style="grid-column: 1 / -1;">
@@ -196,7 +217,16 @@ pub fn app() -> Html {
                             html! {
                                 <>
                                     { for messages.iter()
-                                        .filter(|m| !*show_filtered || is_conversational(m))
+                                        .filter(|m| {
+                                            // Provider filter
+                                            if let Some(provider) = selected_provider.as_ref() {
+                                                if &m.provider != provider {
+                                                    return false;
+                                                }
+                                            }
+                                            // Conversational filter
+                                            !*show_filtered || is_conversational(m)
+                                        })
                                         .map(render_message) }
                                 </>
                             }
@@ -269,4 +299,16 @@ fn save_dark_mode(enabled: bool) {
         .and_then(|w| w.local_storage().ok().flatten()) {
         let _ = storage.set_item("dark_mode", if enabled { "true" } else { "false" });
     }
+}
+
+/// Get unique provider list from messages
+fn get_providers(messages: &[MessageEvent]) -> Vec<String> {
+    let mut providers: Vec<String> = messages
+        .iter()
+        .map(|m| m.provider.clone())
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .collect();
+    providers.sort();
+    providers
 }
