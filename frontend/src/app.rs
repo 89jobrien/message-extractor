@@ -20,57 +20,58 @@ pub fn app() -> Html {
         use_effect_with((), move |_| {
             console::log!("Setting up EventSource connection...");
 
-            let es_result = EventSource::new("http://localhost:3030/events");
-            
-            if let Ok(es) = es_result {
-                // onopen handler
-                {
-                    let connection_status = connection_status.clone();
-                    let onopen = Closure::wrap(Box::new(move |_event: web_sys::Event| {
-                        console::log!("SSE connection opened");
-                        connection_status.set(ConnectionStatus::Connected);
-                    }) as Box<dyn FnMut(_)>);
-                    es.set_onopen(Some(onopen.as_ref().unchecked_ref()));
-                    onopen.forget();
-                }
+            match EventSource::new("http://localhost:3030/events") {
+                Ok(es) => {
+                    // onopen handler
+                    {
+                        let connection_status = connection_status.clone();
+                        let onopen = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+                            console::log!("SSE connection opened");
+                            connection_status.set(ConnectionStatus::Connected);
+                        }) as Box<dyn FnMut(_)>);
+                        es.set_onopen(Some(onopen.as_ref().unchecked_ref()));
+                        onopen.forget();
+                    }
 
-                // onmessage handler
-                {
-                    let messages = messages.clone();
-                    let onmessage = Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
-                        if let Some(data) = event.data().as_string() {
-                            console::log!("Received message:", &data);
-                            match serde_json::from_str::<MessageEvent>(&data) {
-                                Ok(msg) => {
-                                    let mut current = (*messages).clone();
-                                    current.push(msg);
-                                    messages.set(current);
-                                }
-                                Err(e) => {
-                                    console::error!("Failed to parse message:", format!("{:?}", e));
+                    // onmessage handler
+                    {
+                        let messages = messages.clone();
+                        let onmessage = Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
+                            if let Some(data) = event.data().as_string() {
+                                console::log!("Received message:", &data);
+                                match serde_json::from_str::<MessageEvent>(&data) {
+                                    Ok(msg) => {
+                                        let mut current = (*messages).clone();
+                                        current.push(msg);
+                                        messages.set(current);
+                                    }
+                                    Err(e) => {
+                                        console::error!("Failed to parse message:", format!("{:?}", e));
+                                    }
                                 }
                             }
-                        }
-                    }) as Box<dyn FnMut(_)>);
-                    es.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
-                    onmessage.forget();
-                }
+                        }) as Box<dyn FnMut(_)>);
+                        es.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
+                        onmessage.forget();
+                    }
 
-                // onerror handler
-                {
-                    let connection_status = connection_status.clone();
-                    let onerror = Closure::wrap(Box::new(move |_event: web_sys::Event| {
-                        console::error!("SSE connection error");
-                        connection_status.set(ConnectionStatus::Error("Connection error".to_string()));
-                    }) as Box<dyn FnMut(_)>);
-                    es.set_onerror(Some(onerror.as_ref().unchecked_ref()));
-                    onerror.forget();
-                }
+                    // onerror handler
+                    {
+                        let connection_status = connection_status.clone();
+                        let onerror = Closure::wrap(Box::new(move |_event: web_sys::Event| {
+                            console::error!("SSE connection error");
+                            connection_status.set(ConnectionStatus::Error("Connection error".to_string()));
+                        }) as Box<dyn FnMut(_)>);
+                        es.set_onerror(Some(onerror.as_ref().unchecked_ref()));
+                        onerror.forget();
+                    }
 
-                event_source.set(Some(es));
-            } else {
-                console::error!("Failed to create EventSource");
-                connection_status.set(ConnectionStatus::Error("Failed to connect".to_string()));
+                    event_source.set(Some(es));
+                }
+                Err(e) => {
+                    console::error!("Failed to create EventSource:", format!("{:?}", e));
+                    connection_status.set(ConnectionStatus::Error("Failed to connect".to_string()));
+                }
             }
 
             // Cleanup on unmount
