@@ -168,16 +168,33 @@ fn render_message(event: &MessageEvent) -> Html {
 /// Filters for conversational messages between user and assistant.
 ///
 /// Excludes:
-/// - System messages  
+/// - System messages
 /// - Messages containing XML tags (e.g., </thinking>, <observation/>)
 fn is_conversational(event: &&MessageEvent) -> bool {
     // Check role is user or assistant (exclude system)
     let role = &event.message.role;
-    if role != "user" && role != "User" && 
+    if role != "user" && role != "User" &&
        role != "assistant" && role != "Assistant" {
         return false;
     }
 
     // Check content doesn't contain XML tags
     !event.message.content.contains("</") && !event.message.content.contains("/>")
+}
+
+/// Load dark mode preference from localStorage
+fn load_dark_mode() -> bool {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item("dark_mode").ok().flatten())
+        .map(|v| v == "true")
+        .unwrap_or(false)
+}
+
+/// Save dark mode preference to localStorage
+fn save_dark_mode(enabled: bool) {
+    if let Some(storage) = web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item("dark_mode", if enabled { "true" } else { "false" });
+    }
 }
