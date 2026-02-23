@@ -24,6 +24,18 @@ A companion service that watches AI assistant session files and streams new mess
 
 See [message-watcher/README.md](message-watcher/README.md) for details.
 
+### frontend
+
+Yew-based web UI for viewing message streams in real-time.
+
+See [frontend/README.md](frontend/README.md) for details.
+
+**Quick start:**
+```bash
+cd frontend
+mise exec -- trunk serve
+```
+
 ## Installation
 
 Add this to your `Cargo.toml`:
