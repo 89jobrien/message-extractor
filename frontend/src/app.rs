@@ -118,6 +118,55 @@ pub fn app() -> Html {
                     </button>
                 </div>
 
+                // Control panel
+                {
+                    if *show_controls {
+                        html! {
+                            <div style="background: white; border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid #e5e7eb;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                                    <div>
+                                        <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
+                                            {"Filter Mode"}
+                                        </label>
+                                        <select style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;">
+                                            <option>{"Conversational"}</option>
+                                            <option>{"Show All"}</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
+                                            {"Provider"}
+                                        </label>
+                                        <select style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;">
+                                            <option>{"All"}</option>
+                                        </select>
+                                    </div>
+                                    <div style="grid-column: 1 / -1;">
+                                        <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
+                                            {"Search Messages"}
+                                        </label>
+                                        <input
+                                            type="text"
+                                            placeholder="Search messages..."
+                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                        />
+                                    </div>
+                                    <div style="grid-column: 1 / -1; display: flex; gap: 8px;">
+                                        <button style="background: #6b7280; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                            {"🌙 Dark Mode"}
+                                        </button>
+                                        <button style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                            {"📊 Export"}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    } else {
+                        html! {}
+                    }
+                }
+
                 // Status bar
                 <div style="background: white; border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid #e5e7eb;">
                     <div style="display: flex; align-items: center; gap: 8px;">
