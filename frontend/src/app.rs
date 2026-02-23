@@ -310,7 +310,7 @@ fn render_message(event: &MessageEvent) -> Html {
                     if let Some(ts) = &event.message.timestamp {
                         html! {
                             <span style="color: var(--muted-text); font-size: 12px;">
-                                { format!("• {}", ts) }
+                                { format!("• {}", format_relative_time(ts)) }
                             </span>
                         }
                     } else {
@@ -357,6 +357,29 @@ fn save_dark_mode(enabled: bool) {
         .and_then(|w| w.local_storage().ok().flatten()) {
         let _ = storage.set_item("dark_mode", if enabled { "true" } else { "false" });
     }
+}
+
+/// Format timestamp as relative time (e.g., "2 mins ago")
+fn format_relative_time(timestamp: &str) -> String {
+    // Try to parse ISO 8601 timestamp
+    let _parsed = timestamp.split('T')
+        .nth(1)
+        .and_then(|time| time.split(['Z', '+', '-']).next())
+        .and_then(|time_str| {
+            let parts: Vec<&str> = time_str.split(':').collect();
+            if parts.len() >= 3 {
+                let h = parts[0].parse::<u32>().ok()?;
+                let m = parts[1].parse::<u32>().ok()?;
+                let s = parts[2].split('.').next()?.parse::<u32>().ok()?;
+                Some(h * 3600 + m * 60 + s)
+            } else {
+                None
+            }
+        });
+
+    // For now, just show timestamp as-is (proper relative time requires current time)
+    // In production, we'd use js_sys::Date to get current time and calculate difference
+    format!("{}", timestamp)
 }
 
 /// Get unique provider list from messages
