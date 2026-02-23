@@ -176,11 +176,39 @@ pub fn app() -> Html {
                                         <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
                                             {"Search Messages"}
                                         </label>
-                                        <input
-                                            type="text"
-                                            placeholder="Search messages..."
-                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
-                                        />
+                                        <div style="display: flex; gap: 8px;">
+                                            <input
+                                                type="text"
+                                                placeholder="Search messages..."
+                                                value={(*search_query).clone()}
+                                                oninput={{
+                                                    let search_query = search_query.clone();
+                                                    move |e: InputEvent| {
+                                                        let target = e.target().unwrap();
+                                                        let input = target.dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                                        search_query.set(input.value());
+                                                    }
+                                                }}
+                                                style="flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                            />
+                                            {
+                                                if !search_query.is_empty() {
+                                                    html! {
+                                                        <button
+                                                            onclick={{
+                                                                let search_query = search_query.clone();
+                                                                move |_| search_query.set(String::new())
+                                                            }}
+                                                            style="background: #ef4444; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;"
+                                                        >
+                                                            {"Clear"}
+                                                        </button>
+                                                    }
+                                                } else {
+                                                    html! {}
+                                                }
+                                            }
+                                        </div>
                                     </div>
                                     <div style="grid-column: 1 / -1; display: flex; gap: 8px;">
                                         <button style="background: #6b7280; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
@@ -225,7 +253,17 @@ pub fn app() -> Html {
                                                 }
                                             }
                                             // Conversational filter
-                                            !*show_filtered || is_conversational(m)
+                                            if *show_filtered && !is_conversational(m) {
+                                                return false;
+                                            }
+                                            // Search filter
+                                            if !search_query.is_empty() {
+                                                if !m.message.content.to_lowercase()
+                                                    .contains(&search_query.to_lowercase()) {
+                                                    return false;
+                                                }
+                                            }
+                                            true
                                         })
                                         .map(render_message) }
                                 </>
