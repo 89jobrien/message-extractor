@@ -1,5 +1,6 @@
 use crate::{extract_new_messages, FileState, MessageEvent, WatcherConfig};
 use message_extractor::{ExtractorRegistry, Provider};
+use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -162,5 +163,77 @@ impl WatcherState {
             .entry(path.to_path_buf())
             .and_modify(|s| s.update(current_count))
             .or_insert_with(|| FileState::new(current_count));
+    }
+
+    /// Run the file system watcher
+    pub async fn run_watcher(self: Arc<Self>) -> notify::Result<()> {
+        info!("Starting file system watcher...");
+
+        // Initialize states first
+        self.initialize_file_states().await;
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+
+        // Create notify watcher
+        let mut watcher = RecommendedWatcher::new(
+            move |res: notify::Result<Event>| {
+                if let Ok(event) = res {
+                    let _ = tx.blocking_send(event);
+                }
+            },
+            Config::default(),
+        )?;
+
+        // Watch all provider directories
+        for dir in self.config.provider_paths().values() {
+            if dir.exists() {
+                watcher.watch(dir, RecursiveMode::Recursive)?;
+                info!("Watching directory: {:?}", dir);
+            } else {
+                warn!("Skipping non-existent directory: {:?}", dir);
+            }
+        }
+
+        // Process events
+        while let Some(event) = rx.recv().await {
+            self.handle_event(event).await;
+        }
+
+        Ok(())
+    }
+
+    async fn handle_event(&self, event: Event) {
+        match event.kind {
+            EventKind::Create(_) | EventKind::Modify(_) => {
+                for path in event.paths {
+                    if !path.is_file() {
+                        continue;
+                    }
+
+                    let provider = match self.provider_for_path(&path) {
+                        Some(p) => p,
+                        None => {
+                            warn!("Unknown provider for path: {:?}", path);
+                            continue;
+                        }
+                    };
+
+                    let state = self.clone();
+                    tokio::spawn(async move {
+                        state.handle_file_event(&path, provider).await;
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn clone(&self) -> Arc<Self> {
+        Arc::new(Self {
+            config: self.config.clone(),
+            registry: ExtractorRegistry::new(),
+            file_states: self.file_states.clone(),
+            event_tx: self.event_tx.clone(),
+        })
     }
 }
