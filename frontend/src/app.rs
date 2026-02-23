@@ -10,6 +10,11 @@ pub fn app() -> Html {
     let messages = use_state(Vec::<MessageEvent>::new);
     let connection_status = use_state(|| ConnectionStatus::Connecting);
     let event_source = use_state(|| None::<EventSource>);
+    let show_controls = use_state(|| false);
+    let show_filtered = use_state(|| true);
+    let selected_provider = use_state(|| None::<String>);
+    let search_query = use_state(|| String::new());
+    let dark_mode = use_state(|| load_dark_mode());
 
     // Set up SSE connection
     {
