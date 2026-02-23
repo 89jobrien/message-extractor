@@ -101,10 +101,17 @@ pub fn app() -> Html {
     }
 
     html! {
-        <div style="min-height: 100vh; background: #f9fafb;">
+        <div style={format!(
+            "min-height: 100vh; {}",
+            if *dark_mode {
+                "background: #1f2937; --bg-color: #1f2937; --card-color: #374151; --text-color: #f9fafb; --border-color: #4b5563; --muted-text: #9ca3af;"
+            } else {
+                "background: #f9fafb; --bg-color: #f9fafb; --card-color: #ffffff; --text-color: #111827; --border-color: #e5e7eb; --muted-text: #6b7280;"
+            }
+        )}>
             <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                    <h1 style="margin: 0; color: #111827;">
+                    <h1 style="margin: 0; color: var(--text-color);">
                         {"Message Watcher"}
                     </h1>
                     <button
@@ -122,10 +129,10 @@ pub fn app() -> Html {
                 {
                     if *show_controls {
                         html! {
-                            <div style="background: white; border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid #e5e7eb;">
+                            <div style="background: var(--card-color); border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border-color);">
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                                     <div>
-                                        <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
+                                        <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
                                             {"Filter Mode"}
                                         </label>
                                         <select
@@ -144,7 +151,7 @@ pub fn app() -> Html {
                                         </select>
                                     </div>
                                     <div>
-                                        <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
+                                        <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
                                             {"Provider"}
                                         </label>
                                         <select
@@ -173,7 +180,7 @@ pub fn app() -> Html {
                                         </select>
                                     </div>
                                     <div style="grid-column: 1 / -1;">
-                                        <label style="display: block; font-size: 14px; font-weight: 500; color: #374151; margin-bottom: 4px;">
+                                        <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
                                             {"Search Messages"}
                                         </label>
                                         <div style="display: flex; gap: 8px;">
@@ -211,8 +218,21 @@ pub fn app() -> Html {
                                         </div>
                                     </div>
                                     <div style="grid-column: 1 / -1; display: flex; gap: 8px;">
-                                        <button style="background: #6b7280; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
-                                            {"🌙 Dark Mode"}
+                                        <button
+                                            onclick={{
+                                                let dark_mode = dark_mode.clone();
+                                                move |_| {
+                                                    let new_value = !*dark_mode;
+                                                    save_dark_mode(new_value);
+                                                    dark_mode.set(new_value);
+                                                }
+                                            }}
+                                            style={format!(
+                                                "background: {}; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;",
+                                                if *dark_mode { "#f59e0b" } else { "#6b7280" }
+                                            )}
+                                        >
+                                            {if *dark_mode { "☀️ Light Mode" } else { "🌙 Dark Mode" }}
                                         </button>
                                         <button style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
                                             {"📊 Export"}
@@ -227,7 +247,7 @@ pub fn app() -> Html {
                 }
 
                 // Status bar
-                <div style="background: white; border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid #e5e7eb;">
+                <div style="background: var(--card-color); border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border-color);">
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span>{ (*connection_status).indicator() }</span>
                         <span style={format!("color: {}; font-weight: 500;", (*connection_status).color())}>
@@ -240,7 +260,7 @@ pub fn app() -> Html {
                 <div style="display: flex; flex-direction: column; gap: 12px;">
                     {
                         if messages.is_empty() {
-                            html! { <p style="color: #6b7280;">{"Waiting for messages..."}</p> }
+                            html! { <p style="color: var(--muted-text);">{"Waiting for messages..."}</p> }
                         } else {
                             html! {
                                 <>
@@ -278,18 +298,18 @@ pub fn app() -> Html {
 
 fn render_message(event: &MessageEvent) -> Html {
     html! {
-        <div style="background: white; border-radius: 8px; padding: 16px; border: 1px solid #e5e7eb;">
+        <div style="background: var(--card-color); border-radius: 8px; padding: 16px; border: 1px solid var(--border-color);">
             <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
                 <span style="background: #3b82f6; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 500;">
                     { &event.provider }
                 </span>
-                <span style="color: #6b7280; font-size: 14px;">
+                <span style="color: var(--muted-text); font-size: 14px;">
                     { &event.message.role }
                 </span>
                 {
                     if let Some(ts) = &event.message.timestamp {
                         html! {
-                            <span style="color: #9ca3af; font-size: 12px;">
+                            <span style="color: var(--muted-text); font-size: 12px;">
                                 { format!("• {}", ts) }
                             </span>
                         }
@@ -298,7 +318,7 @@ fn render_message(event: &MessageEvent) -> Html {
                     }
                 }
             </div>
-            <div style="font-family: monospace; white-space: pre-wrap; color: #111827;">
+            <div style="font-family: monospace; white-space: pre-wrap; color: var(--text-color);">
                 { &event.message.content }
             </div>
         </div>
