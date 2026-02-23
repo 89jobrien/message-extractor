@@ -318,7 +318,7 @@ pub fn app() -> Html {
                                             }
                                             true
                                         })
-                                        .map(render_message) }
+                                        .map(|m| render_message(m, &search_query)) }
                                 </>
                             }
                         }
@@ -329,7 +329,7 @@ pub fn app() -> Html {
     }
 }
 
-fn render_message(event: &MessageEvent) -> Html {
+fn render_message(event: &MessageEvent, search_query: &str) -> Html {
     html! {
         <div style="background: var(--card-color); border-radius: 8px; padding: 16px; border: 1px solid var(--border-color);">
             <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
@@ -352,7 +352,7 @@ fn render_message(event: &MessageEvent) -> Html {
                 }
             </div>
             <div style="color: var(--text-color);">
-                { highlight_code(&event.message.content) }
+                { highlight_code(&event.message.content, search_query) }
             </div>
         </div>
     }
@@ -485,10 +485,52 @@ fn get_providers(messages: &[MessageEvent]) -> Vec<String> {
     providers
 }
 
-/// Apply basic syntax highlighting to code blocks
-fn highlight_code(content: &str) -> Html {
+/// Highlight search matches in text
+fn highlight_search(text: &str, query: &str) -> Html {
+    if query.is_empty() {
+        return html! { { text } };
+    }
+
+    let lower_text = text.to_lowercase();
+    let lower_query = query.to_lowercase();
+    let mut parts = Vec::new();
+    let mut last_end = 0;
+
+    while let Some(pos) = lower_text[last_end..].find(&lower_query) {
+        let start = last_end + pos;
+        let end = start + query.len();
+
+        // Add text before match
+        if start > last_end {
+            parts.push(html! { <span>{ &text[last_end..start] }</span> });
+        }
+
+        // Add highlighted match
+        parts.push(html! {
+            <mark style="background: #fef08a; padding: 2px; border-radius: 2px;">
+                { &text[start..end] }
+            </mark>
+        });
+
+        last_end = end;
+    }
+
+    // Add remaining text
+    if last_end < text.len() {
+        parts.push(html! { <span>{ &text[last_end..] }</span> });
+    }
+
+    html! { <span>{ for parts }</span> }
+}
+
+/// Apply basic syntax highlighting to code blocks with optional search highlighting
+fn highlight_code(content: &str, search_query: &str) -> Html {
     if !content.contains("```") {
-        return html! { <pre style="font-family: monospace; white-space: pre-wrap; margin: 0;">{ content }</pre> };
+        return html! {
+            <pre style="font-family: monospace; white-space: pre-wrap; margin: 0;">
+                { highlight_search(content, search_query) }
+            </pre>
+        };
     }
 
     let mut parts = Vec::new();
@@ -497,7 +539,7 @@ fn highlight_code(content: &str) -> Html {
     while let Some(start) = remaining.find("```") {
         // Add text before code block
         if start > 0 {
-            parts.push(html! { <span>{ &remaining[..start] }</span> });
+            parts.push(html! { <span>{ highlight_search(&remaining[..start], search_query) }</span> });
         }
 
         remaining = &remaining[start + 3..];
@@ -521,7 +563,7 @@ fn highlight_code(content: &str) -> Html {
                         html! {}
                     }}
                     <pre style="font-family: monospace; white-space: pre-wrap; margin: 0; color: #f9fafb;">
-                        { code }
+                        { highlight_search(code, search_query) }
                     </pre>
                 </div>
             });
@@ -529,14 +571,18 @@ fn highlight_code(content: &str) -> Html {
             remaining = &remaining[end + 3..];
         } else {
             // Unclosed code block, treat rest as code
-            parts.push(html! { <pre style="font-family: monospace; white-space: pre-wrap; margin: 0;">{ remaining }</pre> });
+            parts.push(html! {
+                <pre style="font-family: monospace; white-space: pre-wrap; margin: 0;">
+                    { highlight_search(remaining, search_query) }
+                </pre>
+            });
             break;
         }
     }
 
     // Add any remaining text
     if !remaining.is_empty() {
-        parts.push(html! { <span>{ remaining }</span> });
+        parts.push(html! { <span>{ highlight_search(remaining, search_query) }</span> });
     }
 
     html! { <div>{ for parts }</div> }
