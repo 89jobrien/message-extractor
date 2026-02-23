@@ -45,6 +45,16 @@ impl WatcherState {
         &self.registry
     }
 
+    /// Determine which provider a file path belongs to
+    pub fn provider_for_path(&self, path: &Path) -> Option<Provider> {
+        for (provider, dir) in self.config.provider_paths() {
+            if path.starts_with(dir) {
+                return Some(*provider);
+            }
+        }
+        None
+    }
+
     /// Handle a file system event for a specific file
     pub async fn handle_file_event(&self, path: &Path, provider: Provider) {
         info!("Handling file event: {:?}", path);
