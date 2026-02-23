@@ -1,8 +1,8 @@
 use crate::types::{ConnectionStatus, MessageEvent};
 use gloo_console as console;
 use wasm_bindgen::closure::Closure;
-use wasm_bindgen::JsCast;
-use web_sys::EventSource;
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{EventSource, Blob, BlobPropertyBag, Url, HtmlElement};
 use yew::prelude::*;
 
 #[function_component(App)]
@@ -234,7 +234,40 @@ pub fn app() -> Html {
                                         >
                                             {if *dark_mode { "☀️ Light Mode" } else { "🌙 Dark Mode" }}
                                         </button>
-                                        <button style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;">
+                                        <button
+                                            onclick={{
+                                                let messages = messages.clone();
+                                                let show_filtered = show_filtered.clone();
+                                                let selected_provider = selected_provider.clone();
+                                                let search_query = search_query.clone();
+                                                move |_| {
+                                                    let filtered: Vec<&MessageEvent> = messages.iter()
+                                                        .filter(|m| {
+                                                            // Provider filter
+                                                            if let Some(provider) = selected_provider.as_ref() {
+                                                                if &m.provider != provider {
+                                                                    return false;
+                                                                }
+                                                            }
+                                                            // Conversational filter
+                                                            if *show_filtered && !is_conversational(m) {
+                                                                return false;
+                                                            }
+                                                            // Search filter
+                                                            if !search_query.is_empty() {
+                                                                if !m.message.content.to_lowercase()
+                                                                    .contains(&search_query.to_lowercase()) {
+                                                                    return false;
+                                                                }
+                                                            }
+                                                            true
+                                                        })
+                                                        .collect();
+                                                    export_messages(&filtered);
+                                                }
+                                            }}
+                                            style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;"
+                                        >
                                             {"📊 Export"}
                                         </button>
                                     </div>
@@ -380,6 +413,64 @@ fn format_relative_time(timestamp: &str) -> String {
     // For now, just show timestamp as-is (proper relative time requires current time)
     // In production, we'd use js_sys::Date to get current time and calculate difference
     format!("{}", timestamp)
+}
+
+/// Export filtered messages to JSON file
+fn export_messages(messages: &[&MessageEvent]) {
+    // Serialize to JSON
+    let json = match serde_json::to_string_pretty(&messages) {
+        Ok(j) => j,
+        Err(e) => {
+            console::error!("Failed to serialize messages:", format!("{:?}", e));
+            return;
+        }
+    };
+
+    // Create blob
+    let array = js_sys::Array::new();
+    array.push(&JsValue::from_str(&json));
+
+    let options = BlobPropertyBag::new();
+    options.set_type("application/json");
+
+    let blob = match Blob::new_with_str_sequence_and_options(&array, &options) {
+        Ok(b) => b,
+        Err(e) => {
+            console::error!("Failed to create blob:", format!("{:?}", e));
+            return;
+        }
+    };
+
+    // Create download link
+    let url = match Url::create_object_url_with_blob(&blob) {
+        Ok(u) => u,
+        Err(e) => {
+            console::error!("Failed to create object URL:", format!("{:?}", e));
+            return;
+        }
+    };
+
+    // Get current timestamp for filename
+    let timestamp = js_sys::Date::new_0().to_iso_string();
+    let filename = format!("messages-{}.json",
+        timestamp.as_string().unwrap_or_else(|| "export".to_string())
+            .replace(':', "-").split('.').next().unwrap_or("export"));
+
+    // Create and click download link
+    if let Some(window) = web_sys::window() {
+        if let Some(document) = window.document() {
+            if let Ok(a) = document.create_element("a") {
+                let _ = a.set_attribute("href", &url);
+                let _ = a.set_attribute("download", &filename);
+                if let Ok(element) = a.dyn_into::<HtmlElement>() {
+                    element.click();
+                }
+            }
+        }
+    }
+
+    // Cleanup
+    let _ = Url::revoke_object_url(&url);
 }
 
 /// Get unique provider list from messages
