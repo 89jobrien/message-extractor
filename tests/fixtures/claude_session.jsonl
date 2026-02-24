@@ -1,0 +1,4 @@
+{"type":"user","message":{"content":"Hello, can you help me with Rust?"},"timestamp":"2024-01-15T10:00:00Z"}
+{"type":"assistant","message":{"content":"Of course! I'd be happy to help you with Rust. What specific topic would you like assistance with?"},"timestamp":"2024-01-15T10:00:05Z"}
+{"type":"user","message":{"content":[{"text":"Can you explain traits?"}]},"timestamp":"2024-01-15T10:00:15Z"}
+{"type":"assistant","message":{"content":[{"text":"Traits in Rust are a way to define shared behavior. They're similar to interfaces in other languages."}]},"timestamp":"2024-01-15T10:00:20Z"}

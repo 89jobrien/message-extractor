@@ -1,0 +1,14 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "How do I use Docker?",
+      "timestamp": "2024-01-15T10:00:00Z"
+    },
+    {
+      "role": "assistant",
+      "content": "Docker allows you to package applications into containers. Start by creating a Dockerfile.",
+      "timestamp": "2024-01-15T10:00:05Z"
+    }
+  ]
+}

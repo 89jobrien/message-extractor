@@ -1,0 +1,4 @@
+{"role":"user","content":"Write a function to reverse a string","timestamp":"2024-01-15T10:00:00Z"}
+{"role":"assistant","content":"Here's a function to reverse a string in Python:\n\ndef reverse_string(s):\n    return s[::-1]","timestamp":"2024-01-15T10:00:05Z"}
+{"role":"user","content":"Can you make it work for Unicode?","timestamp":"2024-01-15T10:00:15Z"}
+{"role":"assistant","content":"Sure! Here's an updated version that handles Unicode properly.","timestamp":"2024-01-15T10:00:20Z"}

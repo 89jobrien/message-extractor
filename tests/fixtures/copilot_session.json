@@ -1,0 +1,24 @@
+{
+  "history": [
+    {
+      "role": "user",
+      "content": "How do I create a React component?",
+      "timestamp": 1705315200
+    },
+    {
+      "role": "assistant",
+      "content": "You can create a React component using either a function or a class. Here's a simple function component example.",
+      "timestamp": 1705315205
+    },
+    {
+      "role": "user",
+      "content": "What about hooks?",
+      "timestamp": 1705315215
+    },
+    {
+      "role": "assistant",
+      "content": "React hooks let you use state and other React features in function components. The most common is useState.",
+      "timestamp": 1705315220
+    }
+  ]
+}

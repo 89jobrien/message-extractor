@@ -327,8 +327,22 @@ pub fn app() -> Html {
 
                 // Message History
                 <div>
-                    <div style="color: var(--muted-text); font-size: 10px; margin-bottom: 8px;">
-                        {filtered_messages.len()} {" messages"}
+                    <div style="display: flex; justify-content: space-between; align-items: center; color: var(--muted-text); font-size: 10px; margin-bottom: 8px;">
+                        <span>
+                            {filtered_messages.len()} {" messages"}
+                            {
+                                if filtered_messages.len() != messages.len() {
+                                    html! {
+                                        <span>{" (filtered from "}{messages.len()}{")"}</span>
+                                    }
+                                } else {
+                                    html! {}
+                                }
+                            }
+                        </span>
+                        <span style="text-transform: uppercase; letter-spacing: 0.5px;">
+                            {"ARCHIVE EXPLORER"}
+                        </span>
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 4px;">
                         {
@@ -436,6 +450,14 @@ fn chat_message(props: &ChatMessageProps) -> Html {
         Callback::from(move |_| is_expanded.set(!*is_expanded))
     };
 
+    // Extract session filename from path
+    let session_name = props.event.file_path
+        .split('/')
+        .last()
+        .unwrap_or("unknown")
+        .trim_end_matches(".jsonl")
+        .trim_end_matches(".json");
+
     // Truncate content for collapsed view
     let preview = if props.event.message.content.len() > 100 {
         format!("{}...", &props.event.message.content[..100])
@@ -449,7 +471,7 @@ fn chat_message(props: &ChatMessageProps) -> Html {
             if is_user { "flex-end" } else { "flex-start" }
         )}>
             // Metadata bar
-            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 2px; font-size: 10px;">
+            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 2px; font-size: 10px; flex-wrap: wrap;">
                 <span style="color: #3b82f6; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;">
                     { &props.event.provider }
                 </span>
@@ -459,6 +481,9 @@ fn chat_message(props: &ChatMessageProps) -> Html {
                     if is_user { "#10b981" } else { "#8b5cf6" }
                 )}>
                     { &props.event.message.role }
+                </span>
+                <span style="color: var(--muted-text); font-size: 9px; font-style: italic; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title={props.event.file_path.clone()}>
+                    { session_name }
                 </span>
                 {
                     if let Some(ts) = &props.event.message.timestamp {

@@ -1,0 +1,20 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Explain async/await in JavaScript"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "Async/await is syntactic sugar for working with promises in JavaScript. It makes asynchronous code look more like synchronous code."
+        }
+      ]
+    }
+  ]
+}
