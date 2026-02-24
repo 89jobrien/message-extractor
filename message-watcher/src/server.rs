@@ -7,29 +7,45 @@ use axum::{
 };
 use futures::stream::Stream;
 use std::convert::Infallible;
-use tokio::sync::broadcast;
+use std::sync::Arc;
+use tokio::sync::{broadcast, RwLock};
 use tokio_stream::wrappers::BroadcastStream;
-use tokio_stream::StreamExt;
+use tokio_stream::StreamExt as TokioStreamExt;
 use tower_http::cors::{Any, CorsLayer};
 
-pub fn create_router(tx: broadcast::Sender<MessageEvent>) -> Router {
+#[derive(Clone)]
+pub struct AppState {
+    pub tx: broadcast::Sender<MessageEvent>,
+    pub messages: Arc<RwLock<Vec<MessageEvent>>>,
+}
+
+pub fn create_router(
+    tx: broadcast::Sender<MessageEvent>,
+    messages: Arc<RwLock<Vec<MessageEvent>>>,
+) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
         .allow_headers(Any);
 
+    let state = AppState { tx, messages };
+
     Router::new()
         .route("/events", get(events_handler))
         .route("/health", get(health_handler))
-        .with_state(tx)
+        .with_state(state)
         .layer(cors)
 }
 
 async fn events_handler(
-    State(tx): State<broadcast::Sender<MessageEvent>>,
+    State(state): State<AppState>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let rx = tx.subscribe();
-    let stream = BroadcastStream::new(rx).filter_map(|result| match result {
+    // Get historical messages
+    let historical = state.messages.read().await.clone();
+
+    // Subscribe to new messages
+    let rx = state.tx.subscribe();
+    let broadcast_stream = TokioStreamExt::filter_map(BroadcastStream::new(rx), |result| match result {
         Ok(event) => {
             let json = serde_json::to_string(&event).ok()?;
             Some(Ok(Event::default().data(json)))
@@ -37,7 +53,17 @@ async fn events_handler(
         Err(_) => None, // Lagged, skip
     });
 
-    Sse::new(stream)
+    // Create stream of historical messages
+    let historical_stream = tokio_stream::iter(historical.into_iter().filter_map(|event| {
+        serde_json::to_string(&event)
+            .ok()
+            .map(|json| Ok(Event::default().data(json)))
+    }));
+
+    // Chain historical messages followed by new messages
+    let combined_stream = TokioStreamExt::chain(historical_stream, broadcast_stream);
+
+    Sse::new(combined_stream)
 }
 
 async fn health_handler() -> &'static str {

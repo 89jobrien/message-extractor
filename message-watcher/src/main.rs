@@ -22,11 +22,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (state, _rx) = WatcherState::new(config);
     let state = Arc::new(state);
 
-    // Get broadcast sender for SSE
+    // Get broadcast sender and messages for SSE
     let event_tx = state.event_sender();
+    let messages = state.messages();
 
     // Create router
-    let app = create_router(event_tx);
+    let app = create_router(event_tx, messages);
 
     // Start watcher in background
     let watcher_state = state.clone();

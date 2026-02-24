@@ -15,6 +15,7 @@ pub struct WatcherState {
     registry: Arc<ExtractorRegistry>,
     file_states: StateMap,
     event_tx: broadcast::Sender<MessageEvent>,
+    messages: Arc<RwLock<Vec<MessageEvent>>>,
 }
 
 impl WatcherState {
@@ -26,6 +27,7 @@ impl WatcherState {
             registry: Arc::new(ExtractorRegistry::new()),
             file_states: Arc::new(RwLock::new(HashMap::new())),
             event_tx: tx,
+            messages: Arc::new(RwLock::new(Vec::new())),
         };
 
         (state, rx)
@@ -33,6 +35,10 @@ impl WatcherState {
 
     pub fn event_sender(&self) -> broadcast::Sender<MessageEvent> {
         self.event_tx.clone()
+    }
+
+    pub fn messages(&self) -> Arc<RwLock<Vec<MessageEvent>>> {
+        self.messages.clone()
     }
 
     pub fn file_states(&self) -> StateMap {
@@ -150,6 +156,9 @@ impl WatcherState {
                     path.display().to_string(),
                     message,
                 );
+
+                // Store in message history
+                self.messages.write().await.push(event.clone());
 
                 if let Err(e) = self.event_tx.send(event) {
                     warn!("Failed to send event (no receivers?): {}", e);
