@@ -110,7 +110,7 @@ pub fn app() -> Html {
             }
         )}>
             <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                     <h1 style="margin: 0; color: var(--text-color);">
                         {"Message Watcher"}
                     </h1>
@@ -119,7 +119,7 @@ pub fn app() -> Html {
                             let show_controls = show_controls.clone();
                             move |_| show_controls.set(!*show_controls)
                         }}
-                        style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px; font-weight: 500;"
+                        style="background: #3b82f6; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px; font-weight: 500;"
                     >
                         {"⚙️ Controls "} {if *show_controls { "▲" } else { "▼" }}
                     </button>
@@ -129,7 +129,7 @@ pub fn app() -> Html {
                 {
                     if *show_controls {
                         html! {
-                            <div style="background: var(--card-color); border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border-color);">
+                            <div style="background: var(--card-color); border-radius: 2px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border-color);">
                                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                                     <div>
                                         <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
@@ -144,7 +144,7 @@ pub fn app() -> Html {
                                                     show_filtered.set(select.value() == "conversational");
                                                 }
                                             }}
-                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 2px; font-size: 14px;"
                                         >
                                             <option value="conversational" selected={*show_filtered}>{"Conversational"}</option>
                                             <option value="all" selected={!*show_filtered}>{"Show All"}</option>
@@ -164,7 +164,7 @@ pub fn app() -> Html {
                                                     selected_provider.set(if value.is_empty() { None } else { Some(value) });
                                                 }
                                             }}
-                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 2px; font-size: 14px;"
                                         >
                                             <option value="" selected={selected_provider.is_none()}>{"All"}</option>
                                             {
@@ -196,7 +196,7 @@ pub fn app() -> Html {
                                                         search_query.set(input.value());
                                                     }
                                                 }}
-                                                style="flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px;"
+                                                style="flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 2px; font-size: 14px;"
                                             />
                                             {
                                                 if !search_query.is_empty() {
@@ -206,7 +206,7 @@ pub fn app() -> Html {
                                                                 let search_query = search_query.clone();
                                                                 move |_| search_query.set(String::new())
                                                             }}
-                                                            style="background: #ef4444; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;"
+                                                            style="background: #ef4444; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px;"
                                                         >
                                                             {"Clear"}
                                                         </button>
@@ -228,7 +228,7 @@ pub fn app() -> Html {
                                                 }
                                             }}
                                             style={format!(
-                                                "background: {}; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;",
+                                                "background: {}; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px;",
                                                 if *dark_mode { "#f59e0b" } else { "#6b7280" }
                                             )}
                                         >
@@ -266,7 +266,7 @@ pub fn app() -> Html {
                                                     export_messages(&filtered);
                                                 }
                                             }}
-                                            style="background: #3b82f6; color: white; border: none; border-radius: 6px; padding: 8px 16px; cursor: pointer; font-size: 14px;"
+                                            style="background: #3b82f6; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px;"
                                         >
                                             {"📊 Export"}
                                         </button>
@@ -280,7 +280,7 @@ pub fn app() -> Html {
                 }
 
                 // Status bar
-                <div style="background: var(--card-color); border-radius: 8px; padding: 16px; margin-bottom: 20px; border: 1px solid var(--border-color);">
+                <div style="background: var(--card-color); border-radius: 2px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border-color);">
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <span>{ (*connection_status).indicator() }</span>
                         <span style={format!("color: {}; font-weight: 500;", (*connection_status).color())}>
@@ -290,7 +290,7 @@ pub fn app() -> Html {
                 </div>
 
                 // Message list
-                <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div style="display: flex; flex-direction: column; gap: 8px;">
                     {
                         if messages.is_empty() {
                             html! { <p style="color: var(--muted-text);">{"Waiting for messages..."}</p> }
@@ -331,9 +331,9 @@ pub fn app() -> Html {
 
 fn render_message(event: &MessageEvent, search_query: &str) -> Html {
     html! {
-        <div style="background: var(--card-color); border-radius: 8px; padding: 16px; border: 1px solid var(--border-color);">
+        <div style="background: var(--card-color); border-radius: 2px; padding: 12px; border: 1px solid var(--border-color);">
             <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
-                <span style="background: #3b82f6; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 500;">
+                <span style="background: #3b82f6; color: white; padding: 2px 6px; border-radius: 1px; font-size: 12px; font-weight: 500;">
                     { &event.provider }
                 </span>
                 <span style="color: var(--muted-text); font-size: 14px;">
@@ -507,7 +507,7 @@ fn highlight_search(text: &str, query: &str) -> Html {
 
         // Add highlighted match
         parts.push(html! {
-            <mark style="background: #fef08a; padding: 2px; border-radius: 2px;">
+            <mark style="background: #fef08a; padding: 1px 2px; border-radius: 0px;">
                 { &text[start..end] }
             </mark>
         });
@@ -556,7 +556,7 @@ fn highlight_code(content: &str, search_query: &str) -> Html {
             };
 
             parts.push(html! {
-                <div style="background: #1f2937; border-radius: 6px; padding: 12px; margin: 8px 0;">
+                <div style="background: #1f2937; border-radius: 2px; padding: 10px; margin: 6px 0;">
                     {if !lang.is_empty() {
                         html! { <div style="color: #9ca3af; font-size: 12px; margin-bottom: 8px;">{ lang }</div> }
                     } else {
