@@ -100,6 +100,30 @@ pub fn app() -> Html {
         });
     }
 
+    // Filter messages
+    let filtered_messages: Vec<_> = messages.iter()
+        .filter(|m| {
+            // Provider filter
+            if let Some(provider) = selected_provider.as_ref() {
+                if &m.provider != provider {
+                    return false;
+                }
+            }
+            // Conversational filter
+            if *show_filtered && !is_conversational(m) {
+                return false;
+            }
+            // Search filter
+            if !search_query.is_empty() {
+                if !m.message.content.to_lowercase()
+                    .contains(&search_query.to_lowercase()) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
     html! {
         <div style={format!(
             "min-height: 100vh; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; {}",
@@ -289,45 +313,48 @@ pub fn app() -> Html {
                     </div>
                 </div>
 
-                // Message list
-                <div style="display: flex; flex-direction: column; gap: 8px;">
-                    {
-                        if messages.is_empty() {
-                            html! { <p style="color: var(--muted-text);">{"Waiting for messages..."}</p> }
-                        } else {
-                            html! {
-                                <>
-                                    { for messages.iter()
-                                        .filter(|m| {
-                                            // Provider filter
-                                            if let Some(provider) = selected_provider.as_ref() {
-                                                if &m.provider != provider {
-                                                    return false;
-                                                }
-                                            }
-                                            // Conversational filter
-                                            if *show_filtered && !is_conversational(m) {
-                                                return false;
-                                            }
-                                            // Search filter
-                                            if !search_query.is_empty() {
-                                                if !m.message.content.to_lowercase()
-                                                    .contains(&search_query.to_lowercase()) {
-                                                    return false;
-                                                }
-                                            }
-                                            true
-                                        })
-                                        .map(|m| html! {
-                                            <MessageCard
-                                                event={m.clone()}
+                // Live Feed - Latest Message
+                {
+                    if let Some(latest) = filtered_messages.last() {
+                        html! {
+                            <div style="margin-bottom: 16px;">
+                                <div style="color: var(--text-color); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
+                                    {"LIVE FEED"}
+                                </div>
+                                <MessageCard
+                                    event={(*latest).clone()}
+                                    search_query={(*search_query).clone()}
+                                />
+                            </div>
+                        }
+                    } else {
+                        html! {}
+                    }
+                }
+
+                // Chat History - All Messages
+                <div style="margin-top: 16px;">
+                    <div style="color: var(--text-color); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
+                        {"CHAT HISTORY"} <span style="color: var(--muted-text); font-weight: 400;">{"("}{filtered_messages.len()}{")"}</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 4px; max-height: 600px; overflow-y: auto; padding-right: 4px;">
+                        {
+                            if filtered_messages.is_empty() {
+                                html! { <p style="color: var(--muted-text); font-size: 12px;">{"Waiting for messages..."}</p> }
+                            } else {
+                                html! {
+                                    <>
+                                        { for filtered_messages.iter().map(|m| html! {
+                                            <ChatMessage
+                                                event={(*m).clone()}
                                                 search_query={(*search_query).clone()}
                                             />
                                         }) }
-                                </>
+                                    </>
+                                }
                             }
                         }
-                    }
+                    </div>
                 </div>
             </div>
         </div>
@@ -338,6 +365,60 @@ pub fn app() -> Html {
 struct MessageCardProps {
     event: MessageEvent,
     search_query: String,
+}
+
+#[derive(Properties, PartialEq)]
+struct ChatMessageProps {
+    event: MessageEvent,
+    search_query: String,
+}
+
+#[function_component(ChatMessage)]
+fn chat_message(props: &ChatMessageProps) -> Html {
+    let is_user = props.event.message.role.to_lowercase() == "user";
+
+    html! {
+        <div style={format!(
+            "display: flex; flex-direction: column; align-items: {}; margin-bottom: 2px;",
+            if is_user { "flex-end" } else { "flex-start" }
+        )}>
+            // Metadata bar
+            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 2px; font-size: 10px;">
+                <span style="color: #3b82f6; font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px;">
+                    { &props.event.provider }
+                </span>
+                <span style="color: var(--muted-text);">{"/"}</span>
+                <span style={format!(
+                    "color: {}; text-transform: uppercase; font-weight: 600;",
+                    if is_user { "#10b981" } else { "#8b5cf6" }
+                )}>
+                    { &props.event.message.role }
+                </span>
+                {
+                    if let Some(ts) = &props.event.message.timestamp {
+                        html! {
+                            <span style="color: var(--muted-text); font-size: 9px;">
+                                { format_relative_time(ts) }
+                            </span>
+                        }
+                    } else {
+                        html! {}
+                    }
+                }
+            </div>
+
+            // Message bubble
+            <div style={format!(
+                "background: {}; border: 0; border-left: 2px solid {}; padding: 6px 10px; max-width: 80%; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; font-size: 12px; line-height: 1.4;",
+                if is_user { "var(--card-color)" } else { "var(--card-color)" },
+                if is_user { "#10b981" } else { "#8b5cf6" }
+            )}>
+                <div style="color: var(--text-color);">
+                    { highlight_code(&props.event.message.content, &props.search_query) }
+                </div>
+            </div>
+        </div>
+    }
 }
 
 #[function_component(MessageCard)]
