@@ -313,31 +313,12 @@ pub fn app() -> Html {
                     </div>
                 </div>
 
-                // Live Feed - Latest Message
-                {
-                    if let Some(latest) = filtered_messages.last() {
-                        html! {
-                            <div style="margin-bottom: 16px;">
-                                <div style="color: var(--text-color); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
-                                    {"LIVE FEED"}
-                                </div>
-                                <MessageCard
-                                    event={(*latest).clone()}
-                                    search_query={(*search_query).clone()}
-                                />
-                            </div>
-                        }
-                    } else {
-                        html! {}
-                    }
-                }
-
-                // Chat History - All Messages
-                <div style="margin-top: 16px;">
-                    <div style="color: var(--text-color); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">
-                        {"CHAT HISTORY"} <span style="color: var(--muted-text); font-weight: 400;">{"("}{filtered_messages.len()}{")"}</span>
+                // Message History
+                <div>
+                    <div style="color: var(--muted-text); font-size: 10px; margin-bottom: 8px;">
+                        {filtered_messages.len()} {" messages"}
                     </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px; max-height: 600px; overflow-y: auto; padding-right: 4px;">
+                    <div style="display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 4px;">
                         {
                             if filtered_messages.is_empty() {
                                 html! { <p style="color: var(--muted-text); font-size: 12px;">{"Waiting for messages..."}</p> }
@@ -359,12 +340,6 @@ pub fn app() -> Html {
             </div>
         </div>
     }
-}
-
-#[derive(Properties, PartialEq)]
-struct MessageCardProps {
-    event: MessageEvent,
-    search_query: String,
 }
 
 #[derive(Properties, PartialEq)]
@@ -448,68 +423,6 @@ fn chat_message(props: &ChatMessageProps) -> Html {
                     }
                 }
             </div>
-        </div>
-    }
-}
-
-#[function_component(MessageCard)]
-fn message_card(props: &MessageCardProps) -> Html {
-    let is_expanded = use_state(|| false);
-    let toggle_expanded = {
-        let is_expanded = is_expanded.clone();
-        Callback::from(move |_| is_expanded.set(!*is_expanded))
-    };
-
-    // Truncate content for collapsed view
-    let preview = if props.event.message.content.len() > 80 {
-        format!("{}...", &props.event.message.content[..80])
-    } else {
-        props.event.message.content.clone()
-    };
-
-    html! {
-        <div
-            style="background: var(--card-color); border: 0; border-left: 2px solid #3b82f6; padding: 8px 12px; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; cursor: pointer; transition: all 0.15s ease;"
-            onclick={toggle_expanded}
-        >
-            <div style="display: flex; gap: 6px; align-items: center; font-size: 11px;">
-                <span style="color: #3b82f6; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">
-                    { &props.event.provider }
-                </span>
-                <span style="color: var(--muted-text);">{"/"}</span>
-                <span style="color: var(--muted-text); text-transform: uppercase; font-size: 10px;">
-                    { &props.event.message.role }
-                </span>
-                {
-                    if let Some(ts) = &props.event.message.timestamp {
-                        html! {
-                            <span style="color: var(--muted-text); font-size: 10px; margin-left: auto;">
-                                { format_relative_time(ts) }
-                            </span>
-                        }
-                    } else {
-                        html! {}
-                    }
-                }
-                <span style="color: var(--muted-text); font-size: 10px;">
-                    {if *is_expanded { "▼" } else { "▶" }}
-                </span>
-            </div>
-            {
-                if *is_expanded {
-                    html! {
-                        <div style="color: var(--text-color); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-color); font-size: 13px; line-height: 1.4;">
-                            { highlight_code(&props.event.message.content, &props.search_query) }
-                        </div>
-                    }
-                } else {
-                    html! {
-                        <div style="color: var(--muted-text); margin-top: 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            { preview }
-                        </div>
-                    }
-                }
-            }
         </div>
     }
 }
