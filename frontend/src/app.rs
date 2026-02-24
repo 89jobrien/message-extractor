@@ -376,6 +376,19 @@ struct ChatMessageProps {
 #[function_component(ChatMessage)]
 fn chat_message(props: &ChatMessageProps) -> Html {
     let is_user = props.event.message.role.to_lowercase() == "user";
+    let is_expanded = use_state(|| false);
+
+    let toggle_expanded = {
+        let is_expanded = is_expanded.clone();
+        Callback::from(move |_| is_expanded.set(!*is_expanded))
+    };
+
+    // Truncate content for collapsed view
+    let preview = if props.event.message.content.len() > 100 {
+        format!("{}...", &props.event.message.content[..100])
+    } else {
+        props.event.message.content.clone()
+    };
 
     html! {
         <div style={format!(
@@ -405,17 +418,35 @@ fn chat_message(props: &ChatMessageProps) -> Html {
                         html! {}
                     }
                 }
+                <span style="color: var(--muted-text); font-size: 9px; cursor: pointer;" onclick={toggle_expanded.clone()}>
+                    {if *is_expanded { "▼" } else { "▶" }}
+                </span>
             </div>
 
             // Message bubble
-            <div style={format!(
-                "background: {}; border: 0; border-left: 2px solid {}; padding: 6px 10px; max-width: 80%; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; font-size: 12px; line-height: 1.4;",
-                if is_user { "var(--card-color)" } else { "var(--card-color)" },
-                if is_user { "#10b981" } else { "#8b5cf6" }
-            )}>
-                <div style="color: var(--text-color);">
-                    { highlight_code(&props.event.message.content, &props.search_query) }
-                </div>
+            <div
+                style={format!(
+                    "background: {}; border: 0; border-left: 2px solid {}; padding: 6px 10px; max-width: 80%; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; font-size: 12px; line-height: 1.4; cursor: pointer;",
+                    if is_user { "var(--card-color)" } else { "var(--card-color)" },
+                    if is_user { "#10b981" } else { "#8b5cf6" }
+                )}
+                onclick={toggle_expanded}
+            >
+                {
+                    if *is_expanded {
+                        html! {
+                            <div style="color: var(--text-color);">
+                                { highlight_code(&props.event.message.content, &props.search_query) }
+                            </div>
+                        }
+                    } else {
+                        html! {
+                            <div style="color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                { preview }
+                            </div>
+                        }
+                    }
+                }
             </div>
         </div>
     }
