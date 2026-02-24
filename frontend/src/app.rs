@@ -303,6 +303,18 @@ pub fn app() -> Html {
                     }
                 }
 
+                // Live Ticker
+                {
+                    if !filtered_messages.is_empty() {
+                        let ticker_messages: Vec<MessageEvent> = filtered_messages.iter().map(|m| (*m).clone()).collect();
+                        html! {
+                            <Ticker messages={ticker_messages} />
+                        }
+                    } else {
+                        html! {}
+                    }
+                }
+
                 // Status bar
                 <div style="background: var(--card-color); border-radius: 2px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border-color);">
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -338,6 +350,71 @@ pub fn app() -> Html {
                     </div>
                 </div>
             </div>
+        </div>
+    }
+}
+
+#[derive(Properties, PartialEq)]
+struct TickerProps {
+    messages: Vec<MessageEvent>,
+}
+
+#[function_component(Ticker)]
+fn ticker(props: &TickerProps) -> Html {
+    // Show last 20 messages in the ticker
+    let recent_messages: Vec<_> = props.messages.iter().rev().take(20).collect();
+
+    html! {
+        <div style="background: var(--card-color); border: 0; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; overflow: hidden; position: relative; height: 32px;">
+            <div style="
+                display: flex;
+                gap: 32px;
+                animation: scroll 30s linear infinite;
+                white-space: nowrap;
+                padding: 8px 0;
+            ">
+                {
+                    for recent_messages.iter().cycle().take(40).map(|msg| {
+                        let preview = if msg.message.content.len() > 80 {
+                            format!("{}...", &msg.message.content[..80])
+                        } else {
+                            msg.message.content.clone()
+                        };
+
+                        html! {
+                            <span style="
+                                display: inline-flex;
+                                align-items: center;
+                                gap: 8px;
+                                font-family: 'SF Mono', 'Monaco', 'Courier New', monospace;
+                                font-size: 11px;
+                            ">
+                                <span style="color: #3b82f6; font-weight: 600; text-transform: uppercase;">
+                                    { &msg.provider }
+                                </span>
+                                <span style="color: var(--muted-text);">{"/"}</span>
+                                <span style="color: var(--text-color); text-transform: uppercase;">
+                                    { &msg.message.role }
+                                </span>
+                                <span style="color: var(--muted-text);">{":"}</span>
+                                <span style="color: var(--text-color);">
+                                    { preview }
+                                </span>
+                            </span>
+                        }
+                    })
+                }
+            </div>
+
+            // CSS animation
+            <style>
+                {"
+                    @keyframes scroll {
+                        0% { transform: translateX(0); }
+                        100% { transform: translateX(-50%); }
+                    }
+                "}
+            </style>
         </div>
     }
 }
