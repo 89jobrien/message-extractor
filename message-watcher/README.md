@@ -11,6 +11,39 @@ File-watching library with SSE (Server-Sent Events) support for real-time update
 - **Type-safe**: Strongly typed events and errors
 - **Yew integration**: Ready-to-use hooks for Yew applications
 
+## Security
+
+⚠️ **IMPORTANT**: The default server configuration is designed for local development only.
+
+### Default Security Posture
+
+- **Localhost binding**: Server binds to `127.0.0.1:3030` by default
+- **No authentication**: The `/events` endpoint has no authentication
+- **Permissive CORS**: Allows requests from any origin (safe only on localhost)
+- **Message history**: Full message history is sent to all SSE clients
+
+### Production Deployment
+
+If you need to deploy beyond localhost, you MUST implement:
+
+1. **Authentication**: Add authentication middleware to protect `/events`
+2. **CORS restrictions**: Restrict `allow_origin` to trusted domains only
+3. **Rate limiting**: Prevent abuse with request rate limits
+4. **TLS/HTTPS**: Encrypt traffic to prevent eavesdropping
+5. **Access control**: Validate that users can only access their own sessions
+
+Example secure configuration:
+
+```rust
+// DO NOT use in production without authentication
+let cors = CorsLayer::new()
+    .allow_origin("https://yourdomain.com".parse::<HeaderValue>().unwrap())
+    .allow_methods([Method::GET])
+    .allow_headers([CONTENT_TYPE]);
+```
+
+**Recommendation**: Keep the default localhost-only configuration and access the server through a properly secured reverse proxy (nginx, Caddy) that handles authentication and TLS.
+
 ## Quick Start
 
 ### Basic File Watching

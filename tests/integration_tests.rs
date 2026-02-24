@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use message_extractor::*;
 use std::path::Path;
 

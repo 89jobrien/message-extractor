@@ -1,26 +1,46 @@
 use message_extractor::Provider;
 use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+
+/// Default server address - LOCALHOST ONLY for security
+///
+/// The server binds to 127.0.0.1 (localhost) by default to prevent
+/// unauthorized network access. The SSE endpoint has no authentication
+/// and permissive CORS settings, making it unsafe for public interfaces.
+const DEFAULT_SERVER_ADDR: SocketAddr = SocketAddr::new(
+    IpAddr::V4(Ipv4Addr::LOCALHOST),
+    3030
+);
 
 #[derive(Debug, Clone)]
 pub struct WatcherConfig {
     provider_paths: HashMap<Provider, PathBuf>,
     server_addr: SocketAddr,
     broadcast_capacity: usize,
+    max_concurrent_tasks: usize,
+    max_history_size: usize,
 }
 
 impl WatcherConfig {
-    pub fn provider_paths(&self) -> &HashMap<Provider, PathBuf> {
+    pub const fn provider_paths(&self) -> &HashMap<Provider, PathBuf> {
         &self.provider_paths
     }
 
-    pub fn server_addr(&self) -> SocketAddr {
+    pub const fn server_addr(&self) -> SocketAddr {
         self.server_addr
     }
 
-    pub fn broadcast_capacity(&self) -> usize {
+    pub const fn broadcast_capacity(&self) -> usize {
         self.broadcast_capacity
+    }
+
+    pub const fn max_concurrent_tasks(&self) -> usize {
+        self.max_concurrent_tasks
+    }
+
+    pub const fn max_history_size(&self) -> usize {
+        self.max_history_size
     }
 }
 
@@ -40,8 +60,10 @@ impl Default for WatcherConfig {
 
         Self {
             provider_paths: paths,
-            server_addr: "127.0.0.1:3030".parse().unwrap(),
+            server_addr: DEFAULT_SERVER_ADDR,
             broadcast_capacity: 100,
+            max_concurrent_tasks: 10, // Prevent unbounded task spawning
+            max_history_size: 10_000,  // Keep at most 10k messages in memory
         }
     }
 }

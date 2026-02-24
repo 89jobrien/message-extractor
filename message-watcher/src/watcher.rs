@@ -1,66 +1,76 @@
-use crate::{extract_new_messages, FileState, MessageEvent, WatcherConfig};
+use crate::{
+    extract_new_messages, sanitizer::PathSanitizer, EventBroadcaster, FileOffset, FileState,
+    FileStateStore, MessageEvent, MessageHistory, ProviderResolver, WatcherConfig,
+};
 use message_extractor::{ExtractorRegistry, Provider};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::sync::{broadcast, RwLock};
+use tokio::sync::{broadcast, Semaphore};
 use tracing::{error, info, warn};
 
-pub type StateMap = Arc<RwLock<HashMap<PathBuf, FileState>>>;
-
+/// Main watcher state composed of focused components
+///
+/// Each component has a single responsibility:
+/// - `file_state_store`: Tracks file states (message counts, timestamps)
+/// - `message_history`: Stores complete message history for replay
+/// - `broadcaster`: Broadcasts events to SSE clients
+/// - `resolver`: Maps file paths to providers
+/// - `registry`: Provides message extractors
 pub struct WatcherState {
     config: WatcherConfig,
     registry: Arc<ExtractorRegistry>,
-    file_states: StateMap,
-    event_tx: broadcast::Sender<MessageEvent>,
-    messages: Arc<RwLock<Vec<MessageEvent>>>,
+    file_state_store: FileStateStore,
+    broadcaster: EventBroadcaster,
+    message_history: MessageHistory,
+    resolver: ProviderResolver,
+    task_semaphore: Arc<Semaphore>,
 }
 
 impl WatcherState {
-    pub fn new(config: WatcherConfig) -> (Self, broadcast::Receiver<MessageEvent>) {
-        let (tx, rx) = broadcast::channel(config.broadcast_capacity());
+    /// Create a new watcher state with all components initialized
+    pub fn new(config: &WatcherConfig) -> (Self, broadcast::Receiver<MessageEvent>) {
+        let (broadcaster, rx) = EventBroadcaster::new(config.broadcast_capacity());
+        let resolver = ProviderResolver::new(config);
+        let task_semaphore = Arc::new(Semaphore::new(config.max_concurrent_tasks()));
 
         let state = Self {
-            config,
+            config: config.clone(),
             registry: Arc::new(ExtractorRegistry::new()),
-            file_states: Arc::new(RwLock::new(HashMap::new())),
-            event_tx: tx,
-            messages: Arc::new(RwLock::new(Vec::new())),
+            file_state_store: FileStateStore::new(),
+            broadcaster,
+            message_history: MessageHistory::new(config.max_history_size()),
+            resolver,
+            task_semaphore,
         };
 
         (state, rx)
     }
 
+    /// Get the broadcast sender for SSE
     pub fn event_sender(&self) -> broadcast::Sender<MessageEvent> {
-        self.event_tx.clone()
+        self.broadcaster.sender()
     }
 
-    pub fn messages(&self) -> Arc<RwLock<Vec<MessageEvent>>> {
-        self.messages.clone()
+    /// Get shared reference to message history for SSE
+    pub fn messages(&self) -> Arc<tokio::sync::RwLock<Vec<MessageEvent>>> {
+        self.message_history.shared_ref()
     }
 
-    pub fn file_states(&self) -> StateMap {
-        self.file_states.clone()
-    }
-
-    pub fn config(&self) -> &WatcherConfig {
+    /// Get the configuration
+    pub const fn config(&self) -> &WatcherConfig {
         &self.config
     }
 
+    /// Get the extractor registry
     pub fn registry(&self) -> &ExtractorRegistry {
-        &*self.registry
+        &self.registry
     }
 
     /// Determine which provider a file path belongs to
     pub fn provider_for_path(&self, path: &Path) -> Option<Provider> {
-        for (provider, dir) in self.config.provider_paths() {
-            if path.starts_with(dir) {
-                return Some(*provider);
-            }
-        }
-        None
+        self.resolver.provider_for_path(path)
     }
 
     /// Recursively find all session files in a directory
@@ -95,19 +105,29 @@ impl WatcherState {
 
         for (provider, dir) in self.config.provider_paths() {
             if !dir.exists() {
-                warn!("Provider directory does not exist: {:?}", dir);
+                warn!(
+                    provider = ?provider,
+                    directory = %dir.display(),
+                    "Provider directory does not exist"
+                );
                 continue;
             }
 
-            info!("Scanning {:?} for session files...", dir);
+            info!(
+                provider = ?provider,
+                "Scanning for session files"
+            );
             let session_files = Self::find_session_files(dir);
-            info!("Found {} files for {:?}", session_files.len(), provider);
+            info!(
+                provider = ?provider,
+                file_count = session_files.len(),
+                "Found session files"
+            );
 
             for path in session_files {
                 // Get extractor
-                let extractor = match self.registry.get(*provider) {
-                    Some(ext) => ext,
-                    None => continue,
+                let Some(extractor) = self.registry.get(*provider) else {
+                    continue;
                 };
 
                 // Extract messages to get count and populate history
@@ -115,29 +135,42 @@ impl WatcherState {
                     Ok(messages) => {
                         let message_count = messages.len();
 
-                        // Store file state
-                        let mut states = self.file_states.write().await;
-                        states.insert(path.clone(), FileState::new(message_count));
-                        drop(states); // Release lock before next async operation
+                        // Get current file offset for incremental reading
+                        let file_offset = fs::metadata(&path)
+                            .map_or_else(|_| FileOffset::zero(), |m| FileOffset::new(m.len()));
+
+                        // Store file state with offset tracking
+                        let mut state = FileState::new(message_count);
+                        state.set_offset(file_offset);
+                        self.file_state_store
+                            .update(path.clone(), state)
+                            .await;
 
                         // Add all messages to history for replay to new clients
-                        let mut history = self.messages.write().await;
-                        for message in messages {
-                            let event = crate::MessageEvent::new(
-                                *provider,
-                                path.display().to_string(),
-                                message,
-                            );
-                            history.push(event);
-                        }
-                        drop(history);
+                        let events: Vec<_> = messages
+                            .into_iter()
+                            .map(|message| {
+                                MessageEvent::new(*provider, PathSanitizer::sanitize(&path), message)
+                            })
+                            .collect();
+
+                        self.message_history.append_batch(events).await;
 
                         if message_count > 0 {
-                            info!("Initialized {:?} with {} messages", path, message_count);
+                            info!(
+                                file = %PathSanitizer::sanitize(&path),
+                                message_count = message_count,
+                                provider = ?provider,
+                                "File initialized"
+                            );
                         }
                     }
                     Err(e) => {
-                        warn!("Failed to initialize {:?}: {}", path, e);
+                        warn!(
+                            file = %PathSanitizer::sanitize(&path),
+                            error = %e,
+                            "Failed to initialize file"
+                        );
                     }
                 }
             }
@@ -148,67 +181,115 @@ impl WatcherState {
 
     /// Handle a file system event for a specific file
     pub async fn handle_file_event(&self, path: &Path, provider: Provider) {
-        info!("Handling file event: {:?}", path);
+        info!(
+            file = %PathSanitizer::sanitize(path),
+            provider = ?provider,
+            "Handling file event"
+        );
 
         // Get the extractor for this provider
-        let extractor = match self.registry.get(provider) {
-            Some(ext) => ext,
-            None => {
-                error!("No extractor found for provider: {:?}", provider);
-                return;
-            }
+        let Some(extractor) = self.registry.get(provider) else {
+            error!(
+                provider = ?provider,
+                "No extractor found for provider"
+            );
+            return;
         };
 
         // Extract all messages from file
         let all_messages = match extractor.extract_messages(path).await {
             Ok(msgs) => msgs,
             Err(e) => {
-                error!("Failed to extract messages from {:?}: {}", path, e);
+                error!(
+                    file = %PathSanitizer::sanitize(path),
+                    error = %e,
+                    "Failed to extract messages"
+                );
                 return;
             }
         };
 
         let current_count = all_messages.len();
 
-        // Check previous state
-        let states = self.file_states.read().await;
-        let previous_count = states.get(path).map(|s| s.message_count()).unwrap_or(0);
-        drop(states);
+        // Check previous state using the component
+        let previous_count = self.file_state_store.message_count(path).await;
 
         // Extract new messages
         let new_messages = extract_new_messages(all_messages, previous_count);
 
         if new_messages.is_empty() {
-            info!("No new messages in {:?}", path);
+            info!(
+                file = %PathSanitizer::sanitize(path),
+                "No new messages"
+            );
         } else {
-            info!("Found {} new messages in {:?}", new_messages.len(), path);
+            info!(
+                file = %PathSanitizer::sanitize(path),
+                new_message_count = new_messages.len(),
+                "Found new messages"
+            );
 
             // Broadcast each new message
             for message in new_messages {
                 let event = MessageEvent::new(
                     provider,
-                    path.display().to_string(),
+                    PathSanitizer::sanitize(path),
                     message,
                 );
 
-                // Store in message history
-                self.messages.write().await.push(event.clone());
+                // Store in message history using the component
+                self.message_history.append(event.clone()).await;
 
-                if let Err(e) = self.event_tx.send(event) {
-                    warn!("Failed to send event (no receivers?): {}", e);
+                // Broadcast to SSE clients using the component
+                if let Err(e) = self.broadcaster.broadcast(event) {
+                    warn!(
+                        error = %e,
+                        "Failed to send event (no receivers?)"
+                    );
                 }
             }
         }
 
-        // Update state
-        let mut states = self.file_states.write().await;
-        states
-            .entry(path.to_path_buf())
-            .and_modify(|s| s.update(current_count))
-            .or_insert_with(|| FileState::new(current_count));
+        // Track file offset for incremental reading (infrastructure for future optimization)
+        // Get current file size to use as offset for next read
+        let file_offset = match fs::metadata(path) {
+            Ok(metadata) => FileOffset::new(metadata.len()),
+            Err(e) => {
+                warn!(
+                    file = %PathSanitizer::sanitize(path),
+                    error = %e,
+                    "Failed to get file metadata, offset tracking unavailable"
+                );
+                FileOffset::zero()
+            }
+        };
+
+        // Update state with both message count and file offset
+        if let Some(mut existing_state) = self.file_state_store.get(path).await {
+            existing_state.update_with_offset(current_count, file_offset);
+            self.file_state_store
+                .update(path.to_path_buf(), existing_state)
+                .await;
+        } else {
+            let mut new_state = FileState::new(current_count);
+            new_state.set_offset(file_offset);
+            self.file_state_store
+                .update(path.to_path_buf(), new_state)
+                .await;
+        }
     }
 
     /// Run the file system watcher
+    ///
+    /// Initializes file states by scanning all provider directories, then starts
+    /// watching for file system events. Processes create and modify events by
+    /// extracting new messages and broadcasting them via SSE.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if:
+    /// - The notify watcher cannot be created
+    /// - Watching a directory fails (e.g., permission denied, path doesn't exist)
     pub async fn run_watcher(self: Arc<Self>) -> notify::Result<()> {
         info!("Starting file system watcher...");
 
@@ -227,13 +308,19 @@ impl WatcherState {
             Config::default(),
         )?;
 
-        // Watch all provider directories
-        for dir in self.config.provider_paths().values() {
+        // Watch all provider directories using the resolver
+        for dir in self.resolver.directories() {
             if dir.exists() {
                 watcher.watch(dir, RecursiveMode::Recursive)?;
-                info!("Watching directory: {:?}", dir);
+                info!(
+                    directory = %dir.display(),
+                    "Watching directory"
+                );
             } else {
-                warn!("Skipping non-existent directory: {:?}", dir);
+                warn!(
+                    directory = %dir.display(),
+                    "Skipping non-existent directory"
+                );
             }
         }
 
@@ -245,6 +332,7 @@ impl WatcherState {
         Ok(())
     }
 
+    #[allow(clippy::unused_async)]
     async fn handle_event(self: &Arc<Self>, event: Event) {
         match event.kind {
             EventKind::Create(_) | EventKind::Modify(_) => {
@@ -253,17 +341,25 @@ impl WatcherState {
                         continue;
                     }
 
-                    let provider = match self.provider_for_path(&path) {
-                        Some(p) => p,
-                        None => {
-                            warn!("Unknown provider for path: {:?}", path);
-                            continue;
-                        }
+                    let Some(provider) = self.provider_for_path(&path) else {
+                        warn!(
+                            file = %PathSanitizer::sanitize(&path),
+                            "Unknown provider for path"
+                        );
+                        continue;
                     };
 
+                    // Acquire semaphore permit to limit concurrent tasks
+                    let semaphore = Arc::clone(&self.task_semaphore);
                     let state = Arc::clone(self);
                     tokio::spawn(async move {
+                        // Acquire permit before processing (blocks if at max capacity)
+                        let Ok(_permit) = semaphore.acquire().await else {
+                            error!("Task semaphore closed unexpectedly");
+                            return;
+                        };
                         state.handle_file_event(&path, provider).await;
+                        // Permit automatically released when _permit drops
                     });
                 }
             }

@@ -2,6 +2,7 @@ use message_extractor::{MessageRole, Provider, SimpleMessage};
 use chrono::Utc;
 
 #[test]
+#[allow(clippy::expect_used)]
 fn test_message_event_serialization() {
     use message_watcher::MessageEvent;
 
@@ -17,7 +18,7 @@ fn test_message_event_serialization() {
         msg,
     );
 
-    let json = serde_json::to_string(&event).unwrap();
+    let json = serde_json::to_string(&event).expect("serialization should succeed");
     assert!(json.contains("Claude"));
     assert!(json.contains("Hello"));
 }

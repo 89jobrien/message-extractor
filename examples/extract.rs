@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use message_extractor::{ExtractorRegistry, Provider};
 use std::path::Path;
 
@@ -18,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .get(Provider::Claude)
         .expect("Claude extractor should be registered");
 
-    println!("Extracting messages from: {}", session_path);
+    println!("Extracting messages from: {session_path}");
     println!("Using provider: {:?}\n", extractor.provider());
 
     let messages = extractor.extract_messages(Path::new(&session_path)).await?;
@@ -29,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Message {}: {:?}", idx + 1, msg.role);
         println!("Content: {}", msg.content);
         if let Some(ts) = msg.timestamp {
-            println!("Timestamp: {}", ts);
+            println!("Timestamp: {ts}");
         }
         println!();
     }

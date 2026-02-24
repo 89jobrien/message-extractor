@@ -19,10 +19,24 @@ pub struct AppState {
     pub messages: Arc<RwLock<Vec<MessageEvent>>>,
 }
 
+/// Create the HTTP router with SSE and health endpoints
+///
+/// # Security Warning
+///
+/// This router has permissive CORS settings (allow any origin) and no authentication.
+/// **The server MUST be bound to localhost only** to prevent unauthorized access.
+/// See [`WatcherConfig::server_addr`] which defaults to `127.0.0.1:3030`.
+///
+/// Do NOT bind to `0.0.0.0` or any public interface without:
+/// - Implementing authentication on the `/events` endpoint
+/// - Restricting CORS to trusted origins only
+/// - Adding rate limiting to prevent abuse
 pub fn create_router(
     tx: broadcast::Sender<MessageEvent>,
     messages: Arc<RwLock<Vec<MessageEvent>>>,
 ) -> Router {
+    // SECURITY: Wide-open CORS is safe ONLY when bound to localhost
+    // If you need to bind to other interfaces, implement proper CORS restrictions
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)

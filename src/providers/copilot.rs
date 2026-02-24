@@ -46,7 +46,7 @@ fn parse_copilot_message(value: &Value) -> Option<SimpleMessage> {
 
     let timestamp = value
         .get("timestamp")
-        .and_then(|t| t.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
         .map(|t| t.with_timezone(&chrono::Utc));
 

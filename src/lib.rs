@@ -28,11 +28,13 @@
 
 mod error;
 mod extractor;
-mod providers;
+pub mod parsing_helpers;
+pub mod providers;
 mod registry;
 mod types;
 
 pub use error::{ExtractorError, Result};
-pub use extractor::{MessageExtractor, filter_conversation};
-pub use registry::ExtractorRegistry;
+pub use extractor::{filter_conversation, MessageExtractor};
+pub use parsing_helpers::{parse_json_array_file, parse_jsonl_file};
+pub use registry::{ExtractorRegistry, RegistryBuilder};
 pub use types::{MessageRole, Provider, SimpleMessage};

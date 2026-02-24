@@ -1,31 +1,18 @@
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
+use crate::parsing_helpers::parse_jsonl_file;
 use crate::types::{MessageRole, Provider, SimpleMessage};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::path::Path;
-use tokio::fs::File;
-use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub struct OpenCodeExtractor;
 
 #[async_trait]
 impl MessageExtractor for OpenCodeExtractor {
     async fn extract_messages(&self, session_path: &Path) -> Result<Vec<SimpleMessage>> {
-        let file = File::open(session_path).await?;
-        let reader = BufReader::new(file);
-        let mut lines = reader.lines();
-        let mut messages = Vec::new();
-
-        while let Some(line) = lines.next_line().await? {
-            if let Ok(value) = serde_json::from_str::<Value>(&line)
-                && let Some(msg) = parse_opencode_message(&value)
-            {
-                messages.push(msg);
-            }
-        }
-
-        Ok(messages)
+        // Use the common JSONL parser helper
+        parse_jsonl_file(session_path, parse_opencode_message).await
     }
 
     fn provider(&self) -> Provider {

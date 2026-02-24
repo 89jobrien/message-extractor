@@ -33,6 +33,6 @@ fn test_extract_new_messages() {
     assert_eq!(no_new.len(), 0);
 
     // All messages are new
-    let all_new = extract_new_messages(all_messages.clone(), 0);
+    let all_new = extract_new_messages(all_messages, 0);
     assert_eq!(all_new.len(), 3);
 }
