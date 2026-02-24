@@ -361,22 +361,23 @@ struct TickerProps {
 
 #[function_component(Ticker)]
 fn ticker(props: &TickerProps) -> Html {
-    // Show last 20 messages in the ticker
-    let recent_messages: Vec<_> = props.messages.iter().rev().take(20).collect();
+    // Show only last 5 messages in the ticker for a focused feed
+    let recent_messages: Vec<_> = props.messages.iter().rev().take(5).collect();
 
     html! {
         <div style="background: var(--card-color); border: 0; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; overflow: hidden; position: relative; height: 32px;">
             <div style="
                 display: flex;
-                gap: 32px;
-                animation: scroll 30s linear infinite;
+                gap: 48px;
+                animation: scroll 20s linear infinite;
                 white-space: nowrap;
                 padding: 8px 0;
             ">
                 {
-                    for recent_messages.iter().cycle().take(40).map(|msg| {
-                        let preview = if msg.message.content.len() > 80 {
-                            format!("{}...", &msg.message.content[..80])
+                    // Duplicate messages twice for seamless loop
+                    for recent_messages.iter().cycle().take(10).map(|msg| {
+                        let preview = if msg.message.content.len() > 60 {
+                            format!("{}...", &msg.message.content[..60])
                         } else {
                             msg.message.content.clone()
                         };
