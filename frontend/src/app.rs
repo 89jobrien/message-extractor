@@ -11,7 +11,7 @@ pub fn app() -> Html {
     let connection_status = use_state(|| ConnectionStatus::Connecting);
     let event_source = use_state(|| None::<EventSource>);
     let show_controls = use_state(|| false);
-    let show_filtered = use_state(|| true);
+    let show_filtered = use_state(|| false);
     let selected_provider = use_state(|| None::<String>);
     let search_query = use_state(|| String::new());
     let dark_mode = use_state(|| load_dark_mode());
@@ -303,10 +303,10 @@ pub fn app() -> Html {
                     }
                 }
 
-                // Live Ticker
+                // Live Ticker - Shows ALL messages
                 {
-                    if !filtered_messages.is_empty() {
-                        let ticker_messages: Vec<MessageEvent> = filtered_messages.iter().map(|m| (*m).clone()).collect();
+                    if !messages.is_empty() {
+                        let ticker_messages: Vec<MessageEvent> = messages.iter().cloned().collect();
                         html! {
                             <Ticker messages={ticker_messages} />
                         }
