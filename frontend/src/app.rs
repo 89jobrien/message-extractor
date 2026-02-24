@@ -102,26 +102,26 @@ pub fn app() -> Html {
 
     html! {
         <div style={format!(
-            "min-height: 100vh; {}",
+            "min-height: 100vh; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; {}",
             if *dark_mode {
-                "background: #1f2937; --bg-color: #1f2937; --card-color: #374151; --text-color: #f9fafb; --border-color: #4b5563; --muted-text: #9ca3af;"
+                "background: #0a0e14; --bg-color: #0a0e14; --card-color: #151b24; --text-color: #e6edf3; --border-color: #30363d; --muted-text: #8b949e;"
             } else {
-                "background: #f9fafb; --bg-color: #f9fafb; --card-color: #ffffff; --text-color: #111827; --border-color: #e5e7eb; --muted-text: #6b7280;"
+                "background: #f6f8fa; --bg-color: #f6f8fa; --card-color: #ffffff; --text-color: #0d1117; --border-color: #d0d7de; --muted-text: #57606a;"
             }
         )}>
-            <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                    <h1 style="margin: 0; color: var(--text-color);">
-                        {"Message Watcher"}
+            <div style="max-width: 1200px; margin: 0 auto; padding: 16px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
+                    <h1 style="margin: 0; color: var(--text-color); font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 2px;">
+                        {"MSG_WATCHER"}
                     </h1>
                     <button
                         onclick={{
                             let show_controls = show_controls.clone();
                             move |_| show_controls.set(!*show_controls)
                         }}
-                        style="background: #3b82f6; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px; font-weight: 500;"
+                        style="background: transparent; color: #3b82f6; border: 1px solid #3b82f6; border-radius: 0; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; transition: all 0.2s ease;"
                     >
-                        {"⚙️ Controls "} {if *show_controls { "▲" } else { "▼" }}
+                        {"CTRL"} {if *show_controls { " ▼" } else { " ▶" }}
                     </button>
                 </div>
 
@@ -129,10 +129,10 @@ pub fn app() -> Html {
                 {
                     if *show_controls {
                         html! {
-                            <div style="background: var(--card-color); border-radius: 2px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border-color);">
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                            <div style="background: var(--card-color); border: 0; border-left: 2px solid #3b82f6; padding: 8px 12px; margin-bottom: 8px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                                     <div>
-                                        <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
+                                        <label style="display: block; font-size: 10px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px;">
                                             {"Filter Mode"}
                                         </label>
                                         <select
@@ -144,14 +144,14 @@ pub fn app() -> Html {
                                                     show_filtered.set(select.value() == "conversational");
                                                 }
                                             }}
-                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 2px; font-size: 14px;"
+                                            style="width: 100%; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 0; font-size: 12px; background: var(--bg-color); color: var(--text-color); font-family: inherit;"
                                         >
                                             <option value="conversational" selected={*show_filtered}>{"Conversational"}</option>
                                             <option value="all" selected={!*show_filtered}>{"Show All"}</option>
                                         </select>
                                     </div>
                                     <div>
-                                        <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
+                                        <label style="display: block; font-size: 10px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px;">
                                             {"Provider"}
                                         </label>
                                         <select
@@ -164,7 +164,7 @@ pub fn app() -> Html {
                                                     selected_provider.set(if value.is_empty() { None } else { Some(value) });
                                                 }
                                             }}
-                                            style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 2px; font-size: 14px;"
+                                            style="width: 100%; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 0; font-size: 12px; background: var(--bg-color); color: var(--text-color); font-family: inherit;"
                                         >
                                             <option value="" selected={selected_provider.is_none()}>{"All"}</option>
                                             {
@@ -180,7 +180,7 @@ pub fn app() -> Html {
                                         </select>
                                     </div>
                                     <div style="grid-column: 1 / -1;">
-                                        <label style="display: block; font-size: 14px; font-weight: 500; color: var(--text-color); margin-bottom: 4px;">
+                                        <label style="display: block; font-size: 10px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px;">
                                             {"Search Messages"}
                                         </label>
                                         <div style="display: flex; gap: 8px;">
@@ -196,7 +196,7 @@ pub fn app() -> Html {
                                                         search_query.set(input.value());
                                                     }
                                                 }}
-                                                style="flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 2px; font-size: 14px;"
+                                                style="flex: 1; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 0; font-size: 12px; background: var(--bg-color); color: var(--text-color); font-family: inherit;"
                                             />
                                             {
                                                 if !search_query.is_empty() {
@@ -206,9 +206,9 @@ pub fn app() -> Html {
                                                                 let search_query = search_query.clone();
                                                                 move |_| search_query.set(String::new())
                                                             }}
-                                                            style="background: #ef4444; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px;"
+                                                            style="background: #ef4444; color: white; border: 1px solid currentColor; border-radius: 0; padding: 4px 10px; cursor: pointer; font-size: 14px;"
                                                         >
-                                                            {"Clear"}
+                                                            {"CLR"}
                                                         </button>
                                                     }
                                                 } else {
@@ -228,11 +228,11 @@ pub fn app() -> Html {
                                                 }
                                             }}
                                             style={format!(
-                                                "background: {}; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px;",
+                                                "background: {}; color: white; border: 1px solid currentColor; border-radius: 0; padding: 4px 10px; cursor: pointer; font-size: 14px;",
                                                 if *dark_mode { "#f59e0b" } else { "#6b7280" }
                                             )}
                                         >
-                                            {if *dark_mode { "☀️ Light Mode" } else { "🌙 Dark Mode" }}
+                                            {if *dark_mode { "LIGHT" } else { "DARK" }}
                                         </button>
                                         <button
                                             onclick={{
@@ -266,9 +266,9 @@ pub fn app() -> Html {
                                                     export_messages(&filtered);
                                                 }
                                             }}
-                                            style="background: #3b82f6; color: white; border: none; border-radius: 2px; padding: 6px 12px; cursor: pointer; font-size: 14px;"
+                                            style="background: #3b82f6; color: white; border: 1px solid currentColor; border-radius: 0; padding: 4px 10px; cursor: pointer; font-size: 14px;"
                                         >
-                                            {"📊 Export"}
+                                            {"EXPORT"}
                                         </button>
                                     </div>
                                 </div>
@@ -318,7 +318,12 @@ pub fn app() -> Html {
                                             }
                                             true
                                         })
-                                        .map(|m| render_message(m, &search_query)) }
+                                        .map(|m| html! {
+                                            <MessageCard
+                                                event={m.clone()}
+                                                search_query={(*search_query).clone()}
+                                            />
+                                        }) }
                                 </>
                             }
                         }
@@ -329,31 +334,70 @@ pub fn app() -> Html {
     }
 }
 
-fn render_message(event: &MessageEvent, search_query: &str) -> Html {
+#[derive(Properties, PartialEq)]
+struct MessageCardProps {
+    event: MessageEvent,
+    search_query: String,
+}
+
+#[function_component(MessageCard)]
+fn message_card(props: &MessageCardProps) -> Html {
+    let is_expanded = use_state(|| false);
+    let toggle_expanded = {
+        let is_expanded = is_expanded.clone();
+        Callback::from(move |_| is_expanded.set(!*is_expanded))
+    };
+
+    // Truncate content for collapsed view
+    let preview = if props.event.message.content.len() > 80 {
+        format!("{}...", &props.event.message.content[..80])
+    } else {
+        props.event.message.content.clone()
+    };
+
     html! {
-        <div style="background: var(--card-color); border-radius: 2px; padding: 12px; border: 1px solid var(--border-color);">
-            <div style="display: flex; gap: 8px; margin-bottom: 8px; align-items: center;">
-                <span style="background: #3b82f6; color: white; padding: 2px 6px; border-radius: 1px; font-size: 12px; font-weight: 500;">
-                    { &event.provider }
+        <div
+            style="background: var(--card-color); border: 0; border-left: 2px solid #3b82f6; padding: 8px 12px; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; cursor: pointer; transition: all 0.15s ease;"
+            onclick={toggle_expanded}
+        >
+            <div style="display: flex; gap: 6px; align-items: center; font-size: 11px;">
+                <span style="color: #3b82f6; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">
+                    { &props.event.provider }
                 </span>
-                <span style="color: var(--muted-text); font-size: 14px;">
-                    { &event.message.role }
+                <span style="color: var(--muted-text);">{"/"}</span>
+                <span style="color: var(--muted-text); text-transform: uppercase; font-size: 10px;">
+                    { &props.event.message.role }
                 </span>
                 {
-                    if let Some(ts) = &event.message.timestamp {
+                    if let Some(ts) = &props.event.message.timestamp {
                         html! {
-                            <span style="color: var(--muted-text); font-size: 12px;">
-                                { format!("• {}", format_relative_time(ts)) }
+                            <span style="color: var(--muted-text); font-size: 10px; margin-left: auto;">
+                                { format_relative_time(ts) }
                             </span>
                         }
                     } else {
                         html! {}
                     }
                 }
+                <span style="color: var(--muted-text); font-size: 10px;">
+                    {if *is_expanded { "▼" } else { "▶" }}
+                </span>
             </div>
-            <div style="color: var(--text-color);">
-                { highlight_code(&event.message.content, search_query) }
-            </div>
+            {
+                if *is_expanded {
+                    html! {
+                        <div style="color: var(--text-color); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-color); font-size: 13px; line-height: 1.4;">
+                            { highlight_code(&props.event.message.content, &props.search_query) }
+                        </div>
+                    }
+                } else {
+                    html! {
+                        <div style="color: var(--muted-text); margin-top: 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            { preview }
+                        </div>
+                    }
+                }
+            }
         </div>
     }
 }
