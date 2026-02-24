@@ -54,7 +54,7 @@ impl WatcherState {
     }
 
     /// Get shared reference to message history for SSE
-    pub fn messages(&self) -> Arc<tokio::sync::RwLock<Vec<MessageEvent>>> {
+    pub fn messages(&self) -> Arc<tokio::sync::RwLock<std::collections::VecDeque<MessageEvent>>> {
         self.message_history.shared_ref()
     }
 

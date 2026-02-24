@@ -22,3 +22,6 @@ coverage/
 
 # Mise
 .mise.local.toml
+
+# Claude Code
+.claude/

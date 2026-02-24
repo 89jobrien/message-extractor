@@ -1,31 +1,17 @@
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
+use crate::parsing_helpers::parse_json_array_auto_file;
 use crate::types::{MessageRole, Provider, SimpleMessage};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::path::Path;
-use tokio::fs;
 
 pub struct CopilotExtractor;
 
 #[async_trait]
 impl MessageExtractor for CopilotExtractor {
     async fn extract_messages(&self, session_path: &Path) -> Result<Vec<SimpleMessage>> {
-        // Copilot uses JSON files instead of JSONL
-        let content = fs::read_to_string(session_path).await?;
-        let json: Value = serde_json::from_str(&content)?;
-
-        let mut messages = Vec::new();
-
-        if let Some(history) = json.get("history").and_then(|h| h.as_array()) {
-            for item in history {
-                if let Some(msg) = parse_copilot_message(item) {
-                    messages.push(msg);
-                }
-            }
-        }
-
-        Ok(messages)
+        parse_json_array_auto_file(session_path, "history", parse_copilot_message).await
     }
 
     fn provider(&self) -> Provider {

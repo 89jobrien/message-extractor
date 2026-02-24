@@ -4,6 +4,7 @@
 //! used for replaying to new SSE clients.
 
 use crate::MessageEvent;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
@@ -14,7 +15,7 @@ use tokio::sync::RwLock;
 /// recent message history when they connect.
 #[derive(Clone)]
 pub struct MessageHistory {
-    messages: Arc<RwLock<Vec<MessageEvent>>>,
+    messages: Arc<RwLock<VecDeque<MessageEvent>>>,
     max_size: usize,
 }
 
@@ -24,7 +25,7 @@ impl MessageHistory {
     /// When the history exceeds `max_size`, the oldest messages are removed.
     pub fn new(max_size: usize) -> Self {
         Self {
-            messages: Arc::new(RwLock::new(Vec::new())),
+            messages: Arc::new(RwLock::new(VecDeque::new())),
             max_size,
         }
     }
@@ -34,12 +35,11 @@ impl MessageHistory {
     /// If the history is at max size, the oldest message is removed first.
     pub async fn append(&self, event: MessageEvent) {
         let mut messages = self.messages.write().await;
-        messages.push(event);
+        messages.push_back(event);
 
         // Truncate from the front if we exceed max size
-        if messages.len() > self.max_size {
-            let excess = messages.len() - self.max_size;
-            messages.drain(0..excess);
+        while messages.len() > self.max_size {
+            messages.pop_front();
         }
     }
 
@@ -51,9 +51,8 @@ impl MessageHistory {
         messages.extend(events);
 
         // Truncate from the front if we exceed max size
-        if messages.len() > self.max_size {
-            let excess = messages.len() - self.max_size;
-            messages.drain(0..excess);
+        while messages.len() > self.max_size {
+            messages.pop_front();
         }
     }
 
@@ -61,7 +60,22 @@ impl MessageHistory {
     ///
     /// Returns a cloned vector of all stored messages.
     pub async fn all(&self) -> Vec<MessageEvent> {
-        self.messages.read().await.clone()
+        self.messages.read().await.iter().cloned().collect()
+    }
+
+    pub async fn recent(&self, limit: usize) -> Vec<MessageEvent> {
+        if limit == 0 {
+            return Vec::new();
+        }
+
+        let messages = self.messages.read().await;
+        let len = messages.len();
+        if limit >= len {
+            return messages.iter().cloned().collect();
+        }
+
+        let start = len - limit;
+        messages.iter().skip(start).cloned().collect()
     }
 
     /// Get the number of messages in the history
@@ -77,7 +91,7 @@ impl MessageHistory {
     /// Get a shared reference to the underlying messages Vec
     ///
     /// Useful for passing to SSE handlers that need the full history.
-    pub fn shared_ref(&self) -> Arc<RwLock<Vec<MessageEvent>>> {
+    pub fn shared_ref(&self) -> Arc<RwLock<VecDeque<MessageEvent>>> {
         Arc::clone(&self.messages)
     }
 }
@@ -101,6 +115,18 @@ mod tests {
             SimpleMessage {
                 role: MessageRole::User,
                 content: "test message".to_string(),
+                timestamp: Some(Utc::now()),
+            },
+        )
+    }
+
+    fn create_event_with_content(content: &str) -> MessageEvent {
+        MessageEvent::new(
+            Provider::Claude,
+            "test.jsonl".to_string(),
+            SimpleMessage {
+                role: MessageRole::User,
+                content: content.to_string(),
                 timestamp: Some(Utc::now()),
             },
         )
@@ -172,5 +198,29 @@ mod tests {
 
         // Should only keep the last 2 messages
         assert_eq!(history.len().await, 2);
+    }
+
+    #[tokio::test]
+    async fn test_recent_returns_last_n_in_order() {
+        let history = MessageHistory::new(10);
+
+        history.append(create_event_with_content("one")).await;
+        history.append(create_event_with_content("two")).await;
+        history.append(create_event_with_content("three")).await;
+        history.append(create_event_with_content("four")).await;
+
+        let recent = history.recent(2).await;
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].message().content, "three");
+        assert_eq!(recent[1].message().content, "four");
+    }
+
+    #[tokio::test]
+    async fn test_recent_with_zero_limit_returns_empty() {
+        let history = MessageHistory::new(10);
+        history.append(create_event_with_content("one")).await;
+
+        let recent = history.recent(0).await;
+        assert!(recent.is_empty());
     }
 }

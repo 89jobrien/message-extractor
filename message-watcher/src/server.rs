@@ -6,6 +6,7 @@ use axum::{
     Router,
 };
 use futures::stream::Stream;
+use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
@@ -16,7 +17,7 @@ use tower_http::cors::{Any, CorsLayer};
 #[derive(Clone)]
 pub struct AppState {
     pub tx: broadcast::Sender<MessageEvent>,
-    pub messages: Arc<RwLock<Vec<MessageEvent>>>,
+    pub messages: Arc<RwLock<VecDeque<MessageEvent>>>,
 }
 
 /// Create the HTTP router with SSE and health endpoints
@@ -33,7 +34,7 @@ pub struct AppState {
 /// - Adding rate limiting to prevent abuse
 pub fn create_router(
     tx: broadcast::Sender<MessageEvent>,
-    messages: Arc<RwLock<Vec<MessageEvent>>>,
+    messages: Arc<RwLock<VecDeque<MessageEvent>>>,
 ) -> Router {
     // SECURITY: Wide-open CORS is safe ONLY when bound to localhost
     // If you need to bind to other interfaces, implement proper CORS restrictions

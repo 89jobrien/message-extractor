@@ -43,10 +43,14 @@
 
 use crate::error::Result;
 use crate::types::SimpleMessage;
+use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 use std::path::Path;
+use std::{fmt, fs as std_fs, io as std_io};
 use tokio::fs::{self, File};
 use tokio::io::{AsyncBufReadExt, BufReader};
+
+const JSON_ARRAY_STREAM_THRESHOLD_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Parse a JSONL file (line-delimited JSON)
 ///
@@ -161,7 +165,13 @@ where
 
     let mut messages = Vec::new();
 
-    if let Some(array) = json.get(array_key).and_then(Value::as_array) {
+    let array = if array_key.is_empty() {
+        json.as_array()
+    } else {
+        json.get(array_key).and_then(Value::as_array)
+    };
+
+    if let Some(array) = array {
         for item in array {
             if let Some(msg) = parser(item) {
                 messages.push(msg);
@@ -172,7 +182,157 @@ where
     Ok(messages)
 }
 
+pub async fn parse_json_array_streaming_file<F>(
+    path: &Path,
+    array_key: &str,
+    parser: F,
+) -> Result<Vec<SimpleMessage>>
+where
+    F: Fn(&Value) -> Option<SimpleMessage> + Send + Sync + 'static,
+{
+    let path = path.to_path_buf();
+    let array_key = array_key.to_string();
+
+    tokio::task::spawn_blocking(move || -> Result<Vec<SimpleMessage>> {
+        let file = std_fs::File::open(path)?;
+        let reader = std_io::BufReader::new(file);
+        let mut messages = Vec::new();
+        let mut deserializer = serde_json::Deserializer::from_reader(reader);
+
+        struct SeqSeed<'a, F> {
+            parser: &'a F,
+            messages: &'a mut Vec<SimpleMessage>,
+        }
+
+        impl<'de, 'a, F> DeserializeSeed<'de> for SeqSeed<'a, F>
+        where
+            F: Fn(&Value) -> Option<SimpleMessage>,
+        {
+            type Value = ();
+
+            fn deserialize<D>(self, deserializer: D) -> std::result::Result<(), D::Error>
+            where
+                D: serde::Deserializer<'de>,
+            {
+                deserializer.deserialize_seq(SeqVisitor {
+                    parser: self.parser,
+                    messages: self.messages,
+                })
+            }
+        }
+
+        struct SeqVisitor<'a, F> {
+            parser: &'a F,
+            messages: &'a mut Vec<SimpleMessage>,
+        }
+
+        impl<'de, 'a, F> Visitor<'de> for SeqVisitor<'a, F>
+        where
+            F: Fn(&Value) -> Option<SimpleMessage>,
+        {
+            type Value = ();
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a sequence")
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> std::result::Result<(), A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                while let Some(value) = seq.next_element::<Value>()? {
+                    if let Some(msg) = (self.parser)(&value) {
+                        self.messages.push(msg);
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        struct RootVisitor<'a, F> {
+            array_key: &'a str,
+            parser: &'a F,
+            messages: &'a mut Vec<SimpleMessage>,
+        }
+
+        impl<'de, 'a, F> Visitor<'de> for RootVisitor<'a, F>
+        where
+            F: Fn(&Value) -> Option<SimpleMessage>,
+        {
+            type Value = ();
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON object or array")
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> std::result::Result<(), A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                if self.array_key.is_empty() {
+                    while let Some(value) = seq.next_element::<Value>()? {
+                        if let Some(msg) = (self.parser)(&value) {
+                            self.messages.push(msg);
+                        }
+                    }
+                    return Ok(());
+                }
+
+                while let Some(_) = seq.next_element::<IgnoredAny>()? {}
+                Ok(())
+            }
+
+            fn visit_map<A>(self, mut map: A) -> std::result::Result<(), A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                while let Some(key) = map.next_key::<String>()? {
+                    if key == self.array_key {
+                        map.next_value_seed(SeqSeed {
+                            parser: self.parser,
+                            messages: self.messages,
+                        })?;
+                    } else {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        Deserializer::deserialize_any(
+            &mut deserializer,
+            RootVisitor {
+            array_key: array_key.as_str(),
+            parser: &parser,
+            messages: &mut messages,
+        },
+        )?;
+
+        Ok(messages)
+    })
+    .await
+    .map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, err))?
+}
+
+pub async fn parse_json_array_auto_file<F>(
+    path: &Path,
+    array_key: &str,
+    parser: F,
+) -> Result<Vec<SimpleMessage>>
+where
+    F: Fn(&Value) -> Option<SimpleMessage> + Send + Sync + 'static,
+{
+    let size = fs::metadata(path).await?.len();
+    if size >= JSON_ARRAY_STREAM_THRESHOLD_BYTES {
+        parse_json_array_streaming_file(path, array_key, parser).await
+    } else {
+        parse_json_array_file(path, array_key, parser).await
+    }
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::types::MessageRole;
@@ -193,6 +353,22 @@ mod tests {
             content,
             timestamp: None,
         })
+    }
+
+    fn build_messages_json(count: usize, content: &str) -> String {
+        let mut buffer = String::from("{\"messages\":[");
+        for idx in 0..count {
+            if idx > 0 {
+                buffer.push(',');
+            }
+            buffer.push_str("{\"role\":\"user\",\"content\":\"");
+            buffer.push_str(content);
+            buffer.push(' ');
+            buffer.push_str(&idx.to_string());
+            buffer.push_str("\"}");
+        }
+        buffer.push_str("]}");
+        buffer
     }
 
     #[tokio::test]
@@ -291,5 +467,112 @@ mod tests {
 
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].content, "Test");
+    }
+
+    #[tokio::test]
+    async fn test_parse_json_array_with_top_level_array() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        write!(
+            temp_file,
+            r#"[{{"role":"user","content":"Hello"}},{{"role":"assistant","content":"Hi"}}]"#
+        )
+        .unwrap();
+
+        let messages = parse_json_array_file(temp_file.path(), "", test_parser)
+            .await
+            .unwrap();
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].content, "Hi");
+    }
+
+    #[tokio::test]
+    async fn test_parse_json_array_streaming_with_key() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        write!(
+            temp_file,
+            r#"{{"messages":[{{"role":"user","content":"Hello"}},{{"role":"assistant","content":"Hi"}}]}}"#
+        )
+        .unwrap();
+
+        let messages = parse_json_array_streaming_file(temp_file.path(), "messages", test_parser)
+            .await
+            .unwrap();
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].content, "Hi");
+    }
+
+    #[tokio::test]
+    async fn test_parse_json_array_streaming_with_top_level_array() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        write!(
+            temp_file,
+            r#"[{{"role":"user","content":"Hello"}},{{"role":"assistant","content":"Hi"}}]"#
+        )
+        .unwrap();
+
+        let messages = parse_json_array_streaming_file(temp_file.path(), "", test_parser)
+            .await
+            .unwrap();
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].content, "Hi");
+    }
+
+    #[tokio::test]
+    async fn test_parse_json_array_auto_with_key() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        write!(
+            temp_file,
+            r#"{{"messages":[{{"role":"user","content":"Hello"}},{{"role":"assistant","content":"Hi"}}]}}"#
+        )
+        .unwrap();
+
+        let messages = parse_json_array_auto_file(temp_file.path(), "messages", test_parser)
+            .await
+            .unwrap();
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].content, "Hi");
+    }
+
+    #[tokio::test]
+    async fn test_parse_json_array_auto_with_top_level_array() {
+        let mut temp_file = NamedTempFile::new().unwrap();
+        write!(
+            temp_file,
+            r#"[{{"role":"user","content":"Hello"}},{{"role":"assistant","content":"Hi"}}]"#
+        )
+        .unwrap();
+
+        let messages = parse_json_array_auto_file(temp_file.path(), "", test_parser)
+            .await
+            .unwrap();
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].content, "Hello");
+        assert_eq!(messages[1].content, "Hi");
+    }
+
+    #[tokio::test]
+    async fn test_parse_json_array_auto_large_file() {
+        let content = "a".repeat(100);
+        let payload = build_messages_json(20_000, &content);
+        let mut temp_file = NamedTempFile::new().unwrap();
+        write!(temp_file, "{payload}").unwrap();
+
+        let file_size = std::fs::metadata(temp_file.path()).unwrap().len();
+        assert!(file_size >= super::JSON_ARRAY_STREAM_THRESHOLD_BYTES);
+
+        let messages = parse_json_array_auto_file(temp_file.path(), "messages", test_parser)
+            .await
+            .unwrap();
+
+        assert_eq!(messages.len(), 20_000);
     }
 }

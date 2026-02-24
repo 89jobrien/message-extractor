@@ -35,6 +35,9 @@ mod types;
 
 pub use error::{ExtractorError, Result};
 pub use extractor::{filter_conversation, MessageExtractor};
-pub use parsing_helpers::{parse_json_array_file, parse_jsonl_file};
+pub use parsing_helpers::{
+    parse_json_array_auto_file, parse_json_array_file, parse_json_array_streaming_file,
+    parse_jsonl_file,
+};
 pub use registry::{ExtractorRegistry, RegistryBuilder};
 pub use types::{MessageRole, Provider, SimpleMessage};

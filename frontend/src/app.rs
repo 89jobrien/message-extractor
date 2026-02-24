@@ -2,7 +2,7 @@ use crate::types::{ConnectionStatus, MessageEvent};
 use gloo_console as console;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{EventSource, Blob, BlobPropertyBag, Url, HtmlElement};
+use web_sys::{Blob, BlobPropertyBag, EventSource, HtmlElement, Url};
 use yew::prelude::*;
 
 #[function_component(App)]
@@ -11,7 +11,7 @@ pub fn app() -> Html {
     let connection_status = use_state(|| ConnectionStatus::Connecting);
     let event_source = use_state(|| None::<EventSource>);
     let show_controls = use_state(|| false);
-    let show_filtered = use_state(|| false);
+    let filter_mode = use_state(|| "chat".to_string());
     let selected_provider = use_state(|| None::<String>);
     let search_query = use_state(|| String::new());
     let dark_mode = use_state(|| load_dark_mode());
@@ -41,21 +41,25 @@ pub fn app() -> Html {
                     // onmessage handler
                     {
                         let messages = messages.clone();
-                        let onmessage = Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
-                            if let Some(data) = event.data().as_string() {
-                                console::log!("Received message:", &data);
-                                match serde_json::from_str::<MessageEvent>(&data) {
-                                    Ok(msg) => {
-                                        let mut current = (*messages).clone();
-                                        current.push(msg);
-                                        messages.set(current);
-                                    }
-                                    Err(e) => {
-                                        console::error!("Failed to parse message:", format!("{:?}", e));
+                        let onmessage =
+                            Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
+                                if let Some(data) = event.data().as_string() {
+                                    console::log!("Received message:", &data);
+                                    match serde_json::from_str::<MessageEvent>(&data) {
+                                        Ok(msg) => {
+                                            let mut current = (*messages).clone();
+                                            current.push(msg);
+                                            messages.set(current);
+                                        }
+                                        Err(e) => {
+                                            console::error!(
+                                                "Failed to parse message:",
+                                                format!("{:?}", e)
+                                            );
+                                        }
                                     }
                                 }
-                            }
-                        }) as Box<dyn FnMut(_)>);
+                            }) as Box<dyn FnMut(_)>);
                         es.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
                         onmessage.forget();
                     }
@@ -65,8 +69,10 @@ pub fn app() -> Html {
                         let connection_status = connection_status.clone();
                         let onerror = Closure::wrap(Box::new(move |_event: web_sys::Event| {
                             console::error!("SSE connection error");
-                            connection_status.set(ConnectionStatus::Error("Connection error".to_string()));
-                        }) as Box<dyn FnMut(_)>);
+                            connection_status
+                                .set(ConnectionStatus::Error("Connection error".to_string()));
+                        })
+                            as Box<dyn FnMut(_)>);
                         es.set_onerror(Some(onerror.as_ref().unchecked_ref()));
                         onerror.forget();
                     }
@@ -91,17 +97,22 @@ pub fn app() -> Html {
         let messages = messages.clone();
         use_effect_with(messages.len(), move |_| {
             if let Some(window) = web_sys::window() {
-                window.scroll_to_with_x_and_y(0.0, window.document()
-                    .and_then(|d| d.document_element())
-                    .map(|e| e.scroll_height() as f64)
-                    .unwrap_or(0.0));
+                window.scroll_to_with_x_and_y(
+                    0.0,
+                    window
+                        .document()
+                        .and_then(|d| d.document_element())
+                        .map(|e| e.scroll_height() as f64)
+                        .unwrap_or(0.0),
+                );
             }
             || {}
         });
     }
 
     // Filter messages
-    let filtered_messages: Vec<_> = messages.iter()
+    let filtered_messages: Vec<_> = messages
+        .iter()
         .filter(|m| {
             // Provider filter
             if let Some(provider) = selected_provider.as_ref() {
@@ -109,14 +120,27 @@ pub fn app() -> Html {
                     return false;
                 }
             }
-            // Conversational filter
-            if *show_filtered && !is_conversational(m) {
-                return false;
+            match filter_mode.as_str() {
+                "chat" => {
+                    if !is_chat_message(m) {
+                        return false;
+                    }
+                }
+                "conversational" => {
+                    if !is_conversational(m) {
+                        return false;
+                    }
+                }
+                _ => {}
             }
             // Search filter
             if !search_query.is_empty() {
-                if !m.message.content.to_lowercase()
-                    .contains(&search_query.to_lowercase()) {
+                if !m
+                    .message
+                    .content
+                    .to_lowercase()
+                    .contains(&search_query.to_lowercase())
+                {
                     return false;
                 }
             }
@@ -161,17 +185,18 @@ pub fn app() -> Html {
                                         </label>
                                         <select
                                             onchange={{
-                                                let show_filtered = show_filtered.clone();
+                                                let filter_mode = filter_mode.clone();
                                                 move |e: Event| {
                                                     let target = e.target().unwrap();
                                                     let select = target.dyn_into::<web_sys::HtmlSelectElement>().unwrap();
-                                                    show_filtered.set(select.value() == "conversational");
+                                                    filter_mode.set(select.value());
                                                 }
                                             }}
                                             style="width: 100%; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 0; font-size: 12px; background: var(--bg-color); color: var(--text-color); font-family: inherit;"
                                         >
-                                            <option value="conversational" selected={*show_filtered}>{"Conversational"}</option>
-                                            <option value="all" selected={!*show_filtered}>{"Show All"}</option>
+                                            <option value="chat" selected={filter_mode.as_str() == "chat"}>{"Chat Only"}</option>
+                                            <option value="conversational" selected={filter_mode.as_str() == "conversational"}>{"Conversational"}</option>
+                                            <option value="all" selected={filter_mode.as_str() == "all"}>{"Show All"}</option>
                                         </select>
                                     </div>
                                     <div>
@@ -261,7 +286,7 @@ pub fn app() -> Html {
                                         <button
                                             onclick={{
                                                 let messages = messages.clone();
-                                                let show_filtered = show_filtered.clone();
+                                                let filter_mode = filter_mode.clone();
                                                 let selected_provider = selected_provider.clone();
                                                 let search_query = search_query.clone();
                                                 move |_| {
@@ -273,9 +298,18 @@ pub fn app() -> Html {
                                                                     return false;
                                                                 }
                                                             }
-                                                            // Conversational filter
-                                                            if *show_filtered && !is_conversational(m) {
-                                                                return false;
+                                                            match filter_mode.as_str() {
+                                                                "chat" => {
+                                                                    if !is_chat_message(m) {
+                                                                        return false;
+                                                                    }
+                                                                }
+                                                                "conversational" => {
+                                                                    if !is_conversational(m) {
+                                                                        return false;
+                                                                    }
+                                                                }
+                                                                _ => {}
                                                             }
                                                             // Search filter
                                                             if !search_query.is_empty() {
@@ -451,7 +485,9 @@ fn chat_message(props: &ChatMessageProps) -> Html {
     };
 
     // Extract session filename from path
-    let session_name = props.event.file_path
+    let session_name = props
+        .event
+        .file_path
         .split('/')
         .last()
         .unwrap_or("unknown")
@@ -536,15 +572,19 @@ fn chat_message(props: &ChatMessageProps) -> Html {
 /// - System messages
 /// - Messages containing XML tags (e.g., </thinking>, <observation/>)
 fn is_conversational(event: &&MessageEvent) -> bool {
-    // Check role is user or assistant (exclude system)
-    let role = &event.message.role;
-    if role != "user" && role != "User" &&
-       role != "assistant" && role != "Assistant" {
+    if !is_chat_message(event) {
         return false;
     }
 
     // Check content doesn't contain XML tags
     !event.message.content.contains("</") && !event.message.content.contains("/>")
+}
+
+fn is_chat_message(event: &&MessageEvent) -> bool {
+    matches!(
+        event.message.role.to_lowercase().as_str(),
+        "user" | "assistant"
+    )
 }
 
 /// Load dark mode preference from localStorage
@@ -558,8 +598,7 @@ fn load_dark_mode() -> bool {
 
 /// Save dark mode preference to localStorage
 fn save_dark_mode(enabled: bool) {
-    if let Some(storage) = web_sys::window()
-        .and_then(|w| w.local_storage().ok().flatten()) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
         let _ = storage.set_item("dark_mode", if enabled { "true" } else { "false" });
     }
 }
@@ -567,7 +606,8 @@ fn save_dark_mode(enabled: bool) {
 /// Format timestamp as relative time (e.g., "2 mins ago")
 fn format_relative_time(timestamp: &str) -> String {
     // Try to parse ISO 8601 timestamp
-    let _parsed = timestamp.split('T')
+    let _parsed = timestamp
+        .split('T')
         .nth(1)
         .and_then(|time| time.split(['Z', '+', '-']).next())
         .and_then(|time_str| {
@@ -624,9 +664,16 @@ fn export_messages(messages: &[&MessageEvent]) {
 
     // Get current timestamp for filename
     let timestamp = js_sys::Date::new_0().to_iso_string();
-    let filename = format!("messages-{}.json",
-        timestamp.as_string().unwrap_or_else(|| "export".to_string())
-            .replace(':', "-").split('.').next().unwrap_or("export"));
+    let filename = format!(
+        "messages-{}.json",
+        timestamp
+            .as_string()
+            .unwrap_or_else(|| "export".to_string())
+            .replace(':', "-")
+            .split('.')
+            .next()
+            .unwrap_or("export")
+    );
 
     // Create and click download link
     if let Some(window) = web_sys::window() {
@@ -711,7 +758,9 @@ fn highlight_code(content: &str, search_query: &str) -> Html {
     while let Some(start) = remaining.find("```") {
         // Add text before code block
         if start > 0 {
-            parts.push(html! { <span>{ highlight_search(&remaining[..start], search_query) }</span> });
+            parts.push(
+                html! { <span>{ highlight_search(&remaining[..start], search_query) }</span> },
+            );
         }
 
         remaining = &remaining[start + 3..];

@@ -1,30 +1,17 @@
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
+use crate::parsing_helpers::parse_json_array_auto_file;
 use crate::types::{MessageRole, Provider, SimpleMessage};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::path::Path;
-use tokio::fs;
 
 pub struct GeminiExtractor;
 
 #[async_trait]
 impl MessageExtractor for GeminiExtractor {
     async fn extract_messages(&self, session_path: &Path) -> Result<Vec<SimpleMessage>> {
-        let content = fs::read_to_string(session_path).await?;
-        let json: Value = serde_json::from_str(&content)?;
-
-        let mut messages = Vec::new();
-
-        if let Some(contents) = json.get("contents").and_then(|c| c.as_array()) {
-            for item in contents {
-                if let Some(msg) = parse_gemini_message(item) {
-                    messages.push(msg);
-                }
-            }
-        }
-
-        Ok(messages)
+        parse_json_array_auto_file(session_path, "contents", parse_gemini_message).await
     }
 
     fn provider(&self) -> Provider {
