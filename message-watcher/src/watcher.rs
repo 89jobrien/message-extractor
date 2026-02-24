@@ -63,7 +63,32 @@ impl WatcherState {
         None
     }
 
-    /// Initialize file states by scanning all provider directories
+    /// Recursively find all session files in a directory
+    fn find_session_files(dir: &Path) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+
+                if path.is_dir() {
+                    // Recurse into subdirectories
+                    files.extend(Self::find_session_files(&path));
+                } else if path.is_file() {
+                    // Check for session file extensions
+                    if let Some(ext) = path.extension() {
+                        if ext == "jsonl" || ext == "json" {
+                            files.push(path);
+                        }
+                    }
+                }
+            }
+        }
+
+        files
+    }
+
+    /// Initialize file states by scanning all provider directories recursively
     /// This populates the state map without sending events (fresh start)
     pub async fn initialize_file_states(&self) {
         info!("Initializing file states...");
@@ -74,21 +99,11 @@ impl WatcherState {
                 continue;
             }
 
-            let entries = match fs::read_dir(dir) {
-                Ok(e) => e,
-                Err(e) => {
-                    error!("Failed to read directory {:?}: {}", dir, e);
-                    continue;
-                }
-            };
+            info!("Scanning {:?} for session files...", dir);
+            let session_files = Self::find_session_files(dir);
+            info!("Found {} files for {:?}", session_files.len(), provider);
 
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-
-                if !path.is_file() {
-                    continue;
-                }
-
+            for path in session_files {
                 // Get extractor
                 let extractor = match self.registry.get(*provider) {
                     Some(ext) => ext,
@@ -115,8 +130,11 @@ impl WatcherState {
                             );
                             history.push(event);
                         }
+                        drop(history);
 
-                        info!("Initialized {:?} with {} messages", path, message_count);
+                        if message_count > 0 {
+                            info!("Initialized {:?} with {} messages", path, message_count);
+                        }
                     }
                     Err(e) => {
                         warn!("Failed to initialize {:?}: {}", path, e);
