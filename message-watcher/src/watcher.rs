@@ -95,12 +95,28 @@ impl WatcherState {
                     None => continue,
                 };
 
-                // Extract messages to get count
+                // Extract messages to get count and populate history
                 match extractor.extract_messages(&path).await {
                     Ok(messages) => {
+                        let message_count = messages.len();
+
+                        // Store file state
                         let mut states = self.file_states.write().await;
-                        states.insert(path.clone(), FileState::new(messages.len()));
-                        info!("Initialized {:?} with {} messages", path, messages.len());
+                        states.insert(path.clone(), FileState::new(message_count));
+                        drop(states); // Release lock before next async operation
+
+                        // Add all messages to history for replay to new clients
+                        let mut history = self.messages.write().await;
+                        for message in messages {
+                            let event = crate::MessageEvent::new(
+                                *provider,
+                                path.display().to_string(),
+                                message,
+                            );
+                            history.push(event);
+                        }
+
+                        info!("Initialized {:?} with {} messages", path, message_count);
                     }
                     Err(e) => {
                         warn!("Failed to initialize {:?}: {}", path, e);
