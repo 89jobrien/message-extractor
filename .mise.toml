@@ -46,6 +46,11 @@ description = "Build optimized frontend for production"
 dir = "frontend"
 run = "mise exec -- trunk build --release"
 
+[tasks."frontend:run"]
+description = "Run the frontend dev server"
+dir = "frontend"
+run = "mise exec -- trunk serve"
+
 [tasks."watcher:web"]
 description = "Open message watcher UI in browser"
 run = "open http://localhost:8080"
