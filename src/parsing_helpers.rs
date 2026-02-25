@@ -182,6 +182,11 @@ where
     Ok(messages)
 }
 
+#[allow(
+    clippy::items_after_statements,
+    clippy::missing_errors_doc,
+    clippy::too_many_lines
+)]
 pub async fn parse_json_array_streaming_file<F>(
     path: &Path,
     array_key: &str,
@@ -204,7 +209,7 @@ where
             messages: &'a mut Vec<SimpleMessage>,
         }
 
-        impl<'de, 'a, F> DeserializeSeed<'de> for SeqSeed<'a, F>
+        impl<'de, F> DeserializeSeed<'de> for SeqSeed<'_, F>
         where
             F: Fn(&Value) -> Option<SimpleMessage>,
         {
@@ -226,7 +231,7 @@ where
             messages: &'a mut Vec<SimpleMessage>,
         }
 
-        impl<'de, 'a, F> Visitor<'de> for SeqVisitor<'a, F>
+        impl<'de, F> Visitor<'de> for SeqVisitor<'_, F>
         where
             F: Fn(&Value) -> Option<SimpleMessage>,
         {
@@ -255,7 +260,7 @@ where
             messages: &'a mut Vec<SimpleMessage>,
         }
 
-        impl<'de, 'a, F> Visitor<'de> for RootVisitor<'a, F>
+        impl<'de, F> Visitor<'de> for RootVisitor<'_, F>
         where
             F: Fn(&Value) -> Option<SimpleMessage>,
         {
@@ -278,7 +283,7 @@ where
                     return Ok(());
                 }
 
-                while let Some(_) = seq.next_element::<IgnoredAny>()? {}
+                while seq.next_element::<IgnoredAny>()?.is_some() {}
                 Ok(())
             }
 
@@ -303,18 +308,19 @@ where
         Deserializer::deserialize_any(
             &mut deserializer,
             RootVisitor {
-            array_key: array_key.as_str(),
-            parser: &parser,
-            messages: &mut messages,
-        },
+                array_key: array_key.as_str(),
+                parser: &parser,
+                messages: &mut messages,
+            },
         )?;
 
         Ok(messages)
     })
     .await
-    .map_err(|err| std::io::Error::new(std::io::ErrorKind::Other, err))?
+    .map_err(std::io::Error::other)?
 }
 
+#[allow(clippy::missing_errors_doc)]
 pub async fn parse_json_array_auto_file<F>(
     path: &Path,
     array_key: &str,
@@ -375,11 +381,7 @@ mod tests {
     async fn test_parse_jsonl_file() {
         let mut temp_file = NamedTempFile::new().unwrap();
         writeln!(temp_file, r#"{{"role":"user","content":"Hello"}}"#).unwrap();
-        writeln!(
-            temp_file,
-            r#"{{"role":"assistant","content":"Hi there"}}"#
-        )
-        .unwrap();
+        writeln!(temp_file, r#"{{"role":"assistant","content":"Hi there"}}"#).unwrap();
 
         let messages = parse_jsonl_file(temp_file.path(), test_parser)
             .await
@@ -396,7 +398,7 @@ mod tests {
     async fn test_parse_jsonl_skips_empty_lines() {
         let mut temp_file = NamedTempFile::new().unwrap();
         writeln!(temp_file, r#"{{"role":"user","content":"Hello"}}"#).unwrap();
-        writeln!(temp_file, "").unwrap(); // Empty line
+        writeln!(temp_file).unwrap();
         writeln!(temp_file, r#"{{"role":"assistant","content":"Hi"}}"#).unwrap();
 
         let messages = parse_jsonl_file(temp_file.path(), test_parser)
