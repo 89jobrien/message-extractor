@@ -34,16 +34,30 @@ impl MessageExtractor for ClaudeExtractor {
 }
 
 fn parse_claude_message(value: &Value) -> Option<SimpleMessage> {
-    let msg_type = value.get("type")?.as_str()?;
-    if msg_type != "user" && msg_type != "assistant" {
-        return None;
-    }
+    let msg_type = value.get("type").and_then(|t| t.as_str());
+    let message = value.get("message")?;
+    let role_value = message.get("role").and_then(|r| r.as_str()).or(msg_type);
 
-    let content = extract_content(value.get("message")?.get("content")?)?;
-    let role = match msg_type {
-        "user" => MessageRole::User,
-        "assistant" => MessageRole::Assistant,
-        _ => return None,
+    let content = extract_content(message.get("content")?)?;
+    let role = match role_value {
+        Some("user") => MessageRole::User,
+        Some("assistant") => MessageRole::Assistant,
+        Some(other) => {
+            if let Some(msg_type) = msg_type {
+                eprintln!("Claude extractor skipped message type: {msg_type} (role: {other})");
+            } else {
+                eprintln!("Claude extractor skipped message role: {other}");
+            }
+            return None;
+        }
+        None => {
+            if let Some(msg_type) = msg_type {
+                eprintln!("Claude extractor skipped message type: {msg_type}");
+            } else {
+                eprintln!("Claude extractor skipped message with no type or role");
+            }
+            return None;
+        }
     };
 
     let timestamp = value
