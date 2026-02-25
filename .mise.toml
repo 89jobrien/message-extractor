@@ -1,6 +1,3 @@
-# Mise configuration for message-extractor
-# https://mise.jdx.dev/
-
 [tools]
 rust = "latest"
 
@@ -16,187 +13,17 @@ run = "cargo build --release"
 description = "Run all tests"
 run = "cargo test"
 
-[tasks."test:verbose"]
-description = "Run tests with verbose output"
-run = "cargo test -- --nocapture"
-
-[tasks."test:integration"]
-description = "Run integration tests only"
-run = "cargo test --test integration_tests"
-
 [tasks.lint]
 description = "Run clippy linter"
 run = "cargo clippy -- -D warnings"
-
-[tasks."lint:fix"]
-description = "Auto-fix clippy warnings"
-run = "cargo clippy --fix --allow-dirty --allow-staged"
 
 [tasks.format]
 description = "Format code with rustfmt"
 run = "cargo fmt"
 
-[tasks."format:check"]
-description = "Check code formatting"
-run = "cargo fmt --check"
-
 [tasks.check]
 description = "Quick compile check without building"
 run = "cargo check"
-
-[tasks.clean]
-description = "Clean build artifacts"
-run = "cargo clean"
-
-[tasks.doc]
-description = "Generate documentation"
-run = "cargo doc --no-deps --open"
-
-[tasks."doc:build"]
-description = "Generate documentation without opening"
-run = "cargo doc --no-deps"
-
-[tasks.example]
-description = "Run extract example with Claude fixture"
-run = "cargo run --example extract tests/fixtures/claude_session.jsonl"
-
-[tasks."example:codex"]
-description = "Run extract example with Codex fixture"
-run = "cargo run --example extract tests/fixtures/codex_session.jsonl"
-
-[tasks."example:copilot"]
-description = "Run extract example with Copilot fixture"
-run = "cargo run --example extract tests/fixtures/copilot_session.json"
-
-[tasks.verify]
-description = "Run all verification steps (check, test, lint, format check)"
-depends = ["check", "test", "lint", "format:check"]
-
-[tasks.ci]
-description = "Run CI pipeline locally"
-run = [
-    "cargo fmt --check",
-    "cargo clippy -- -D warnings",
-    "cargo test",
-    "cargo build --release"
-]
-
-[tasks.dev]
-description = "Run checks during development"
-run = [
-    "cargo check",
-    "cargo test",
-    "cargo clippy"
-]
-
-[tasks.fix]
-description = "Auto-fix all issues (format + clippy fixes)"
-run = [
-    "cargo fmt",
-    "cargo clippy --fix --allow-dirty --allow-staged"
-]
-
-[tasks.install]
-description = "Install the library locally"
-run = "cargo install --path ."
-
-[tasks.bench]
-description = "Run benchmarks (if any)"
-run = "cargo bench"
-
-[tasks.coverage]
-description = "Generate test coverage report (requires cargo-tarpaulin)"
-run = "cargo tarpaulin --out Html --output-dir coverage"
-
-[tasks.audit]
-description = "Audit dependencies for security vulnerabilities"
-run = "cargo audit"
-
-[tasks.outdated]
-description = "Check for outdated dependencies"
-run = "cargo outdated"
-
-[tasks.tree]
-description = "Show dependency tree"
-run = "cargo tree"
-
-[tasks.watch]
-description = "Watch for changes and run tests (requires cargo-watch)"
-run = "cargo watch -x test"
-
-[tasks."watch:check"]
-description = "Watch for changes and run check (requires cargo-watch)"
-run = "cargo watch -x check"
-
-# Message Watcher Tasks
-[tasks."watcher:run"]
-description = "Run the message watcher service"
-dir = "message-watcher"
-run = "RUST_LOG=info cargo run"
-
-[tasks."watcher:build"]
-description = "Build the message watcher"
-dir = "message-watcher"
-run = "cargo build"
-
-[tasks."watcher:build-release"]
-description = "Build message watcher in release mode"
-dir = "message-watcher"
-run = "cargo build --release"
-
-[tasks."watcher:test"]
-description = "Run message watcher tests"
-dir = "message-watcher"
-run = "cargo test"
-
-[tasks."watcher:check"]
-description = "Quick compile check for message watcher"
-dir = "message-watcher"
-run = "cargo check"
-
-[tasks."watcher:lint"]
-description = "Run clippy on message watcher"
-dir = "message-watcher"
-run = "cargo clippy -- -D warnings"
-
-[tasks."watcher:fmt"]
-description = "Format message watcher code"
-dir = "message-watcher"
-run = "cargo fmt"
-
-[tasks."watcher:dev"]
-description = "Watch message watcher for changes and rebuild (requires cargo-watch)"
-dir = "message-watcher"
-run = "cargo watch -x check -x test"
-
-[tasks."watcher:health"]
-description = "Check if message watcher is running"
-run = "curl -s http://localhost:3030/health || echo 'Watcher not running'"
-
-[tasks."watcher:events"]
-description = "Connect to message watcher SSE stream (Ctrl+C to stop)"
-run = "curl -N http://localhost:3030/events"
-
-[tasks."test:all"]
-description = "Run all tests (library + watcher)"
-run = [
-    "cargo test",
-    "cd message-watcher && cargo test"
-]
-
-[tasks."build:all"]
-description = "Build everything (library + watcher)"
-run = [
-    "cargo build",
-    "cd message-watcher && cargo build"
-]
-
-[tasks."build:all-release"]
-description = "Build everything in release mode"
-run = [
-    "cargo build --release",
-    "cd message-watcher && cargo build --release"
-]
 
 [tasks."verify:all"]
 description = "Run all verification steps for entire workspace"
@@ -209,35 +36,19 @@ run = [
     "cd message-watcher && cargo test"
 ]
 
-
-# Frontend Tasks
-[tasks."frontend:serve"]
-description = "Run frontend dev server with hot reload"
-dir = "frontend"
-run = "mise exec -- trunk serve"
-
-[tasks."frontend:build"]
-description = "Build frontend for development"
-dir = "frontend"
-run = "mise exec -- trunk build"
+[tasks."watcher:run"]
+description = "Run the message watcher service"
+dir = "message-watcher"
+run = "RUST_LOG=info cargo run"
 
 [tasks."frontend:build-release"]
 description = "Build optimized frontend for production"
 dir = "frontend"
 run = "mise exec -- trunk build --release"
 
-[tasks."frontend:clean"]
-description = "Clean frontend build artifacts"
-dir = "frontend"
-run = "mise exec -- trunk clean"
-
-[tasks."dev:fullstack"]
-description = "Run both backend and frontend (requires two terminals)"
-run = [
-    "echo 'Terminal 1: mise run watcher:run'",
-    "echo 'Terminal 2: mise run frontend:serve'",
-    "echo 'Open http://localhost:8080'"
-]
+[tasks."watcher:web"]
+description = "Open message watcher UI in browser"
+run = "open http://localhost:8080"
 
 [env]
 RUST_BACKTRACE = "1"
