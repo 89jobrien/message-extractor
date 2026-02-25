@@ -25,3 +25,7 @@ coverage/
 
 # Claude Code
 .claude/
+
+# Markdown (ignore all except READMEs)
+**/*.md
+!**/README.md
