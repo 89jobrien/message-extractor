@@ -1,6 +1,6 @@
 # Message Watcher Frontend
 
-Yew-based frontend for viewing real-time AI assistant message streams via Server-Sent Events.
+Yew-based frontend for viewing AI assistant message history via HTTP requests.
 
 ## Prerequisites
 
@@ -51,7 +51,7 @@ Output in `dist/` directory.
 **Solutions**:
 1. Check connection status (should be 🟢 Connected)
 2. Verify backend has session files to read
-3. Open browser dev tools and check Network tab for SSE connection
+3. Open browser dev tools and check Network tab for `/messages` responses
 4. Look for JavaScript errors in Console tab
 
 ### Dark Mode Not Persisting
@@ -104,16 +104,15 @@ Output in `dist/` directory.
 ## Architecture
 
 - **Yew 0.21** - Frontend framework
-- **EventSource** - SSE client (via web-sys)
+- **HTTP fetch** - Periodic refresh from backend
 - **Single component** - All logic in App component
 
 ## Features
 
-### Real-time Monitoring
-- **Server-Sent Events (SSE)**: Continuous connection to backend
-- **Auto-reconnect**: Handles disconnections gracefully
-- **Historical replay**: New clients receive full message history
-- **Live ticker**: Scrolling banner shows last 5 messages
+### Message Monitoring
+- **HTTP refresh**: Fetches recent messages on a timer
+- **Manual reload**: Refresh button to re-fetch recent messages
+- **Full history**: Load all messages on demand
 
 ### Powerful Filtering
 - **Provider filter**: Show only Claude, Cursor, Copilot, etc.
@@ -179,11 +178,11 @@ Output in `dist/` directory.
 
 ### Changing the Backend URL
 
-The frontend hardcodes `http://localhost:3030/events`. To change this:
+The frontend requests `http://localhost:3030/messages`. To change this:
 
-Edit `src/app.rs` line 28:
+Edit `src/app.rs` where the URL is constructed:
 ```rust
-EventSource::new("http://your-backend:3030/events")
+"http://your-backend:3030/messages?limit=500"
 ```
 
 ### Customizing Styles
@@ -195,5 +194,5 @@ All styles are inline in `app.rs`. To customize:
 
 ### Message History Limit
 
-The frontend receives all historical messages from the backend (bounded to 10k).
-To change the backend limit, see `message-watcher/src/config.rs`.
+The frontend requests recent messages by default and can load all on demand.
+The backend history cache is bounded by `max_history_size` in `message-watcher/src/config.rs`.
