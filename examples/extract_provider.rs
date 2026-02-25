@@ -162,9 +162,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if provider.is_empty() {
-        eprintln!(
-            "Usage: cargo run --example extract_provider <provider> [session-file-path]"
-        );
+        eprintln!("Usage: cargo run --example extract_provider <provider> [session-file-path]");
         std::process::exit(1);
     }
 
@@ -227,10 +225,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             match latest_session_file(&provider_dir, max_size_bytes)? {
                 Some(found) => found,
                 None => {
-                    let message = format!(
-                        "No session files found in {}",
-                        provider_dir.display()
-                    );
+                    let message = format!("No session files found in {}", provider_dir.display());
                     return Err(std::io::Error::new(std::io::ErrorKind::NotFound, message).into());
                 }
             }
