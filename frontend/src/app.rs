@@ -1,94 +1,89 @@
 use crate::types::{ConnectionStatus, MessageEvent};
 use gloo_console as console;
-use wasm_bindgen::closure::Closure;
+use gloo_net::http::Request;
+use gloo_timers::callback::Interval;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Blob, BlobPropertyBag, EventSource, HtmlElement, Url};
+use wasm_bindgen_futures::spawn_local;
+use web_sys::{Blob, BlobPropertyBag, HtmlElement, Url};
 use yew::prelude::*;
 
 #[function_component(App)]
 pub fn app() -> Html {
     let messages = use_state(Vec::<MessageEvent>::new);
     let connection_status = use_state(|| ConnectionStatus::Connecting);
-    let event_source = use_state(|| None::<EventSource>);
     let show_controls = use_state(|| false);
     let filter_mode = use_state(|| "chat".to_string());
     let selected_provider = use_state(|| None::<String>);
     let search_query = use_state(|| String::new());
     let dark_mode = use_state(|| load_dark_mode());
+    let last_fetch_error = use_state(|| None::<String>);
+    let last_fetch_count = use_state(|| None::<usize>);
+    let is_loading = use_state(|| false);
 
-    // Set up SSE connection
-    {
+    let fetch_messages = {
         let messages = messages.clone();
         let connection_status = connection_status.clone();
-        let event_source = event_source.clone();
+        let last_fetch_error = last_fetch_error.clone();
+        let last_fetch_count = last_fetch_count.clone();
+        let is_loading = is_loading.clone();
 
-        use_effect_with((), move |_| {
-            console::log!("Setting up EventSource connection...");
+        Callback::from(move |load_all: bool| {
+            let messages = messages.clone();
+            let connection_status = connection_status.clone();
+            let last_fetch_error = last_fetch_error.clone();
+            let last_fetch_count = last_fetch_count.clone();
+            let is_loading = is_loading.clone();
+            let url = if load_all {
+                "http://localhost:3030/messages?all=true".to_string()
+            } else {
+                "http://localhost:3030/messages?limit=500".to_string()
+            };
 
-            match EventSource::new("http://localhost:3030/events") {
-                Ok(es) => {
-                    // onopen handler
-                    {
-                        let connection_status = connection_status.clone();
-                        let onopen = Closure::wrap(Box::new(move |_event: web_sys::Event| {
-                            console::log!("SSE connection opened");
+            spawn_local(async move {
+                is_loading.set(true);
+                last_fetch_error.set(None);
+                connection_status.set(ConnectionStatus::Connecting);
+                match Request::get(&url).send().await {
+                    Ok(response) => match response.json::<Vec<MessageEvent>>().await {
+                        Ok(data) => {
+                            last_fetch_count.set(Some(data.len()));
+                            messages.set(data);
                             connection_status.set(ConnectionStatus::Connected);
-                        }) as Box<dyn FnMut(_)>);
-                        es.set_onopen(Some(onopen.as_ref().unchecked_ref()));
-                        onopen.forget();
-                    }
-
-                    // onmessage handler
-                    {
-                        let messages = messages.clone();
-                        let onmessage =
-                            Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
-                                if let Some(data) = event.data().as_string() {
-                                    console::log!("Received message:", &data);
-                                    match serde_json::from_str::<MessageEvent>(&data) {
-                                        Ok(msg) => {
-                                            let mut current = (*messages).clone();
-                                            current.push(msg);
-                                            messages.set(current);
-                                        }
-                                        Err(e) => {
-                                            console::error!(
-                                                "Failed to parse message:",
-                                                format!("{:?}", e)
-                                            );
-                                        }
-                                    }
-                                }
-                            }) as Box<dyn FnMut(_)>);
-                        es.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
-                        onmessage.forget();
-                    }
-
-                    // onerror handler
-                    {
-                        let connection_status = connection_status.clone();
-                        let onerror = Closure::wrap(Box::new(move |_event: web_sys::Event| {
-                            console::error!("SSE connection error");
+                        }
+                        Err(err) => {
+                            let message = format!("{:?}", err);
+                            last_fetch_error.set(Some(message.clone()));
                             connection_status
-                                .set(ConnectionStatus::Error("Connection error".to_string()));
-                        })
-                            as Box<dyn FnMut(_)>);
-                        es.set_onerror(Some(onerror.as_ref().unchecked_ref()));
-                        onerror.forget();
+                                .set(ConnectionStatus::Error("Failed to parse messages".to_string()));
+                            console::error!("Failed to parse messages:", message);
+                        }
+                    },
+                    Err(err) => {
+                        let message = format!("{:?}", err);
+                        last_fetch_error.set(Some(message.clone()));
+                        connection_status
+                            .set(ConnectionStatus::Error("Request failed".to_string()));
+                        console::error!("Failed to fetch messages:", message);
                     }
-
-                    event_source.set(Some(es));
                 }
-                Err(e) => {
-                    console::error!("Failed to create EventSource:", format!("{:?}", e));
-                    connection_status.set(ConnectionStatus::Error("Failed to connect".to_string()));
-                }
-            }
+                is_loading.set(false);
+            });
+        })
+    };
 
-            // Cleanup on unmount
-            || {
-                console::log!("Cleaning up EventSource");
-            }
+    {
+        let fetch_messages = fetch_messages.clone();
+        let is_loading = is_loading.clone();
+        use_effect_with((), move |_| {
+            fetch_messages.emit(false);
+            let interval_fetch = fetch_messages.clone();
+            let handle = Interval::new(5000, move || {
+                if *is_loading {
+                    return;
+                }
+                interval_fetch.emit(false);
+            });
+            || drop(handle)
         });
     }
 
@@ -111,7 +106,7 @@ pub fn app() -> Html {
     }
 
     // Filter messages
-    let filtered_messages: Vec<_> = messages
+    let filtered_messages: Vec<MessageEvent> = messages
         .iter()
         .filter(|m| {
             // Provider filter
@@ -146,6 +141,7 @@ pub fn app() -> Html {
             }
             true
         })
+        .cloned()
         .collect();
 
     html! {
@@ -337,18 +333,6 @@ pub fn app() -> Html {
                     }
                 }
 
-                // Live Ticker - Shows ALL messages
-                {
-                    if !messages.is_empty() {
-                        let ticker_messages: Vec<MessageEvent> = messages.iter().cloned().collect();
-                        html! {
-                            <Ticker messages={ticker_messages} />
-                        }
-                    } else {
-                        html! {}
-                    }
-                }
-
                 // Status bar
                 <div style="background: var(--card-color); border-radius: 2px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border-color);">
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -357,46 +341,82 @@ pub fn app() -> Html {
                             { (*connection_status).text() }
                         </span>
                     </div>
-                </div>
-
-                // Message History
-                <div>
-                    <div style="display: flex; justify-content: space-between; align-items: center; color: var(--muted-text); font-size: 10px; margin-bottom: 8px;">
-                        <span>
-                            {filtered_messages.len()} {" messages"}
-                            {
-                                if filtered_messages.len() != messages.len() {
-                                    html! {
-                                        <span>{" (filtered from "}{messages.len()}{")"}</span>
-                                    }
-                                } else {
-                                    html! {}
-                                }
-                            }
-                        </span>
-                        <span style="text-transform: uppercase; letter-spacing: 0.5px;">
-                            {"ARCHIVE EXPLORER"}
-                        </span>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 4px;">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+                        <button
+                            onclick={{
+                                let fetch_messages = fetch_messages.clone();
+                                move |_| fetch_messages.emit(false)
+                            }}
+                            disabled={*is_loading}
+                            style="background: transparent; color: #3b82f6; border: 1px solid #3b82f6; border-radius: 0; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;"
+                        >
+                            {"Refresh"}
+                        </button>
+                        <button
+                            onclick={{
+                                let fetch_messages = fetch_messages.clone();
+                                move |_| fetch_messages.emit(true)
+                            }}
+                            disabled={*is_loading}
+                            style="background: transparent; color: #16a34a; border: 1px solid #16a34a; border-radius: 0; padding: 4px 10px; cursor: pointer; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;"
+                        >
+                            {"Load All"}
+                        </button>
                         {
-                            if filtered_messages.is_empty() {
-                                html! { <p style="color: var(--muted-text); font-size: 12px;">{"Waiting for messages..."}</p> }
+                            if *is_loading {
+                                html! { <span style="color: var(--muted-text); font-size: 11px;">{"Loading..."}</span> }
                             } else {
-                                html! {
-                                    <>
-                                        { for filtered_messages.iter().map(|m| html! {
-                                            <ChatMessage
-                                                event={(*m).clone()}
-                                                search_query={(*search_query).clone()}
-                                            />
-                                        }) }
-                                    </>
-                                }
+                                html! {}
+                            }
+                        }
+                    </div>
+                    <div style="margin-top: 8px; padding: 6px 8px; border: 1px dashed var(--border-color); background: var(--bg-color); font-size: 11px; color: var(--text-color);">
+                        <span style="color: var(--muted-text); text-transform: uppercase; letter-spacing: 0.5px;">{"Debug"}</span>
+                        <span style="margin-left: 8px;">{"Total: "}{messages.len()}</span>
+                        <span style="margin-left: 8px;">{"Visible: "}{filtered_messages.len()}</span>
+                        {
+                            if let Some(count) = &*last_fetch_count {
+                                html! { <span style="margin-left: 8px;">{"Last fetch: "}{count}{" messages"}</span> }
+                            } else {
+                                html! {}
+                            }
+                        }
+                        {
+                            if let Some(error) = &*last_fetch_error {
+                                html! { <span style="margin-left: 8px; color: #ef4444;">{"Fetch error: "}{error}</span> }
+                            } else {
+                                html! {}
                             }
                         }
                     </div>
                 </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="color: var(--muted-text); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">{"Filter"}</span>
+                        <select
+                            onchange={{
+                                let filter_mode = filter_mode.clone();
+                                move |e: Event| {
+                                    let target = e.target().unwrap();
+                                    let select = target.dyn_into::<web_sys::HtmlSelectElement>().unwrap();
+                                    filter_mode.set(select.value());
+                                }
+                            }}
+                            style="padding: 4px 8px; border: 1px solid var(--border-color); border-radius: 0; font-size: 11px; background: var(--bg-color); color: var(--text-color); font-family: inherit;"
+                        >
+                            <option value="chat" selected={filter_mode.as_str() == "chat"}>{"Chat Only"}</option>
+                            <option value="conversational" selected={filter_mode.as_str() == "conversational"}>{"Conversational"}</option>
+                            <option value="all" selected={filter_mode.as_str() == "all"}>{"Show All"}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <ChatHistory
+                    messages={filtered_messages.clone()}
+                    total_messages={messages.len()}
+                    search_query={(*search_query).clone()}
+                />
             </div>
         </div>
     }
@@ -424,11 +444,7 @@ fn ticker(props: &TickerProps) -> Html {
                 {
                     // Duplicate messages twice for seamless loop
                     for recent_messages.iter().cycle().take(10).map(|msg| {
-                        let preview = if msg.message.content.len() > 60 {
-                            format!("{}...", &msg.message.content[..60])
-                        } else {
-                            msg.message.content.clone()
-                        };
+                        let preview = truncate_text(&msg.message.content, 60);
 
                         html! {
                             <span style="
@@ -469,6 +485,60 @@ fn ticker(props: &TickerProps) -> Html {
 }
 
 #[derive(Properties, PartialEq)]
+struct ChatHistoryProps {
+    messages: Vec<MessageEvent>,
+    total_messages: usize,
+    search_query: String,
+}
+
+#[function_component(ChatHistory)]
+fn chat_history(props: &ChatHistoryProps) -> Html {
+    html! {
+        <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; color: var(--muted-text); font-size: 10px; margin-bottom: 8px;">
+                <span>
+                    {props.messages.len()} {" messages"}
+                    {
+                        if props.messages.len() != props.total_messages {
+                            html! {
+                                <span>{" (filtered from "}{props.total_messages}{")"}</span>
+                            }
+                        } else {
+                            html! {}
+                        }
+                    }
+                </span>
+                <span style="text-transform: uppercase; letter-spacing: 0.5px;">
+                    {"CHAT HISTORY"}
+                </span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 4px;">
+                {
+                    if props.messages.is_empty() {
+                        if props.total_messages == 0 {
+                            html! { <p style="color: var(--muted-text); font-size: 12px;">{"Waiting for messages..."}</p> }
+                        } else {
+                            html! { <p style="color: var(--muted-text); font-size: 12px;">{"No messages match the current filters."}</p> }
+                        }
+                    } else {
+                        html! {
+                            <>
+                                { for props.messages.iter().map(|m| html! {
+                                    <ChatMessage
+                                        event={(*m).clone()}
+                                        search_query={props.search_query.clone()}
+                                    />
+                                }) }
+                            </>
+                        }
+                    }
+                }
+            </div>
+        </div>
+    }
+}
+
+#[derive(Properties, PartialEq)]
 struct ChatMessageProps {
     event: MessageEvent,
     search_query: String,
@@ -495,11 +565,7 @@ fn chat_message(props: &ChatMessageProps) -> Html {
         .trim_end_matches(".json");
 
     // Truncate content for collapsed view
-    let preview = if props.event.message.content.len() > 100 {
-        format!("{}...", &props.event.message.content[..100])
-    } else {
-        props.event.message.content.clone()
-    };
+    let preview = truncate_text(&props.event.message.content, 100);
 
     html! {
         <div style={format!(
@@ -702,6 +768,16 @@ fn get_providers(messages: &[MessageEvent]) -> Vec<String> {
         .collect();
     providers.sort();
     providers
+}
+
+fn truncate_text(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let truncated: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{}...", truncated)
+    } else {
+        truncated
+    }
 }
 
 /// Highlight search matches in text
