@@ -1,5 +1,5 @@
-use message_extractor::{MessageRole, Provider, SimpleMessage};
 use chrono::Utc;
+use message_extractor::{MessageRole, Provider, SimpleMessage};
 
 #[test]
 #[allow(clippy::expect_used)]
@@ -12,11 +12,7 @@ fn test_message_event_serialization() {
         timestamp: Some(Utc::now()),
     };
 
-    let event = MessageEvent::new(
-        Provider::Claude,
-        "/path/to/file.jsonl".to_string(),
-        msg,
-    );
+    let event = MessageEvent::new(Provider::Claude, "/path/to/file.jsonl".to_string(), msg);
 
     let json = serde_json::to_string(&event).expect("serialization should succeed");
     assert!(json.contains("Claude"));

@@ -137,9 +137,7 @@ async fn test_full_read_vs_incremental_read() {
     use message_watcher::read_jsonl_from_offset;
 
     let start_incremental = std::time::Instant::now();
-    let incremental_content = read_jsonl_from_offset(&file_path, offset)
-        .await
-        .unwrap();
+    let incremental_content = read_jsonl_from_offset(&file_path, offset).await.unwrap();
     let incremental_duration = start_incremental.elapsed();
 
     assert_eq!(full_line_count, 1010);

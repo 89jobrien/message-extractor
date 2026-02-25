@@ -1,5 +1,5 @@
-use message_extractor::{MessageRole, SimpleMessage};
 use chrono::Utc;
+use message_extractor::{MessageRole, SimpleMessage};
 
 #[test]
 fn test_extract_new_messages() {
