@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used)]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{Criterion, black_box, criterion_group, criterion_main};
 use message_extractor::{
-    parse_json_array_file, parse_json_array_streaming_file, MessageRole, SimpleMessage,
+    MessageRole, SimpleMessage, parse_json_array_file, parse_json_array_streaming_file,
 };
 use serde_json::Value;
 use std::io::Write;
