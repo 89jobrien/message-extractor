@@ -8,10 +8,7 @@ use std::path::PathBuf;
 /// The server binds to 127.0.0.1 (localhost) by default to prevent
 /// unauthorized network access. The SSE endpoint has no authentication
 /// and permissive CORS settings, making it unsafe for public interfaces.
-const DEFAULT_SERVER_ADDR: SocketAddr = SocketAddr::new(
-    IpAddr::V4(Ipv4Addr::LOCALHOST),
-    3030
-);
+const DEFAULT_SERVER_ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 3030);
 
 #[derive(Debug, Clone)]
 pub struct WatcherConfig {
@@ -20,6 +17,7 @@ pub struct WatcherConfig {
     broadcast_capacity: usize,
     max_concurrent_tasks: usize,
     max_history_size: usize,
+    cache_db_path: PathBuf,
 }
 
 impl WatcherConfig {
@@ -42,6 +40,10 @@ impl WatcherConfig {
     pub const fn max_history_size(&self) -> usize {
         self.max_history_size
     }
+
+    pub const fn cache_db_path(&self) -> &PathBuf {
+        &self.cache_db_path
+    }
 }
 
 impl Default for WatcherConfig {
@@ -58,12 +60,15 @@ impl Default for WatcherConfig {
         paths.insert(Provider::OpenCode, home_dir.join(".opencode/sessions"));
         paths.insert(Provider::Droid, home_dir.join(".droid/chats"));
 
+        let cache_db_path = home_dir.join(".message-watcher").join("messages.db");
+
         Self {
             provider_paths: paths,
             server_addr: DEFAULT_SERVER_ADDR,
             broadcast_capacity: 100,
             max_concurrent_tasks: 10, // Prevent unbounded task spawning
-            max_history_size: 10_000,  // Keep at most 10k messages in memory
+            max_history_size: 10_000, // Keep at most 10k messages in memory
+            cache_db_path,
         }
     }
 }
