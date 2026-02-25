@@ -39,7 +39,7 @@ run = [
 [tasks."watcher:run"]
 description = "Run the message watcher service"
 dir = "message-watcher"
-run = "bash -lc 'pid=$(lsof -ti tcp:3030); if [ -n \"${pid}\" ]; then kill ${pid}; fi; RUST_LOG=info cargo run'"
+run = "bash -lc 'for _ in 1 2 3; do pid=$(lsof -ti tcp:3030); if [ -z \"${pid}\" ]; then break; fi; kill ${pid}; sleep 0.2; done; if lsof -ti tcp:3030 >/dev/null; then echo \"Port 3030 still in use\"; exit 1; fi; RUST_LOG=info cargo run'"
 
 [tasks."frontend:build-release"]
 description = "Build optimized frontend for production"
