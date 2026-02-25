@@ -34,7 +34,7 @@ mod registry;
 mod types;
 
 pub use error::{ExtractorError, Result};
-pub use extractor::{filter_conversation, MessageExtractor};
+pub use extractor::{MessageExtractor, filter_conversation};
 pub use parsing_helpers::{
     parse_json_array_auto_file, parse_json_array_file, parse_json_array_streaming_file,
     parse_jsonl_file,

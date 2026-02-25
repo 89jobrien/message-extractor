@@ -138,7 +138,11 @@ impl RegistryBuilder {
     ///
     /// Useful when you have a shared extractor instance.
     #[must_use]
-    pub fn register_arc(mut self, provider: Provider, extractor: Arc<dyn MessageExtractor>) -> Self {
+    pub fn register_arc(
+        mut self,
+        provider: Provider,
+        extractor: Arc<dyn MessageExtractor>,
+    ) -> Self {
         self.extractors.insert(provider, extractor);
         self
     }
