@@ -29,6 +29,9 @@ expect_used = "warn"
 panic = "warn"
 todo = "warn"
 unimplemented = "warn"
+# Async-specific lints
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
 # Allow some pedantic lints that are too noisy
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
