@@ -512,7 +512,7 @@ fn chat_history(props: &ChatHistoryProps) -> Html {
                     {"CHAT HISTORY"}
                 </span>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 4px;">
+            <div style="display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding-right: 4px; max-height: 65vh;">
                 {
                     if props.messages.is_empty() {
                         if props.total_messages == 0 {
@@ -564,9 +564,6 @@ fn chat_message(props: &ChatMessageProps) -> Html {
         .trim_end_matches(".jsonl")
         .trim_end_matches(".json");
 
-    // Truncate content for collapsed view
-    let preview = truncate_text(&props.event.message.content, 100);
-
     html! {
         <div style={format!(
             "display: flex; flex-direction: column; align-items: {}; margin-bottom: 2px;",
@@ -606,9 +603,10 @@ fn chat_message(props: &ChatMessageProps) -> Html {
             // Message bubble
             <div
                 style={format!(
-                    "background: {}; border: 0; border-left: 2px solid {}; padding: 6px 10px; max-width: 80%; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; font-size: 12px; line-height: 1.4; cursor: pointer;",
+                    "background: {}; border: 0; border-left: 2px solid {}; padding: 6px 10px; max-width: 80%; font-family: 'SF Mono', 'Monaco', 'Courier New', monospace; font-size: 12px; line-height: 1.4; cursor: pointer; {}",
                     if is_user { "var(--card-color)" } else { "var(--card-color)" },
-                    if is_user { "#10b981" } else { "#8b5cf6" }
+                    if is_user { "#10b981" } else { "#8b5cf6" },
+                    if *is_expanded { "" } else { "max-height: 140px; overflow-y: auto;" }
                 )}
                 onclick={toggle_expanded}
             >
@@ -621,8 +619,8 @@ fn chat_message(props: &ChatMessageProps) -> Html {
                         }
                     } else {
                         html! {
-                            <div style="color: var(--muted-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                { preview }
+                            <div style="color: var(--muted-text);">
+                                { highlight_code(&props.event.message.content, &props.search_query) }
                             </div>
                         }
                     }
