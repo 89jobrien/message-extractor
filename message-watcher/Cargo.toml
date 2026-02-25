@@ -8,6 +8,7 @@ message-extractor = { path = "../" }
 notify = "6.1"
 axum = "0.7"
 tokio = { version = "1.0", features = ["full", "sync"] }
+tokio-util = "0.7"
 tower-http = { version = "0.5", features = ["cors"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -16,6 +17,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 futures = "0.3"
 tokio-stream = { version = "0.1", features = ["sync"] }
 chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 [dev-dependencies]
 tempfile = "3.8"
@@ -29,6 +31,9 @@ expect_used = "warn"
 panic = "warn"
 todo = "warn"
 unimplemented = "warn"
+# Async-specific lints
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
 # Allow some pedantic lints that are too noisy
 module_name_repetitions = "allow"
 must_use_candidate = "allow"
