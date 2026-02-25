@@ -57,7 +57,11 @@ impl FileState {
     }
 
     /// Update both message count and offset
-    pub fn update_with_offset(&mut self, new_count: impl Into<MessageCount>, new_offset: FileOffset) {
+    pub fn update_with_offset(
+        &mut self,
+        new_count: impl Into<MessageCount>,
+        new_offset: FileOffset,
+    ) {
         self.message_count = new_count.into();
         self.offset = new_offset;
         self.last_modified = SystemTime::now();

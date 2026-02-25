@@ -53,7 +53,7 @@ impl FileStateStore {
     /// Update or insert a file state using entry API
     ///
     /// The updater function receives a mutable reference to the file state if it exists,
-    /// or returns a new FileState to insert if it doesn't exist.
+    /// or returns a new `FileState` to insert if it doesn't exist.
     ///
     /// # Examples
     ///
@@ -72,15 +72,12 @@ impl FileStateStore {
         F: FnOnce(Option<&mut FileState>) -> FileState,
     {
         let mut states = self.states.write().await;
-        match states.get_mut(&path) {
-            Some(state) => {
-                let updated = updater(Some(state));
-                *state = updated;
-            }
-            None => {
-                let new_state = updater(None);
-                states.insert(path, new_state);
-            }
+        if let Some(state) = states.get_mut(&path) {
+            let next_state = updater(Some(state));
+            *state = next_state;
+        } else {
+            let new_state = updater(None);
+            states.insert(path, new_state);
         }
     }
 

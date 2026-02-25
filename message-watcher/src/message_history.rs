@@ -41,6 +41,7 @@ impl MessageHistory {
         while messages.len() > self.max_size {
             messages.pop_front();
         }
+        drop(messages);
     }
 
     /// Append multiple messages to the history
@@ -54,6 +55,7 @@ impl MessageHistory {
         while messages.len() > self.max_size {
             messages.pop_front();
         }
+        drop(messages);
     }
 
     /// Get all messages in the history
@@ -154,7 +156,11 @@ mod tests {
     #[tokio::test]
     async fn test_append_batch() {
         let history = MessageHistory::new(100);
-        let events = vec![create_test_event(), create_test_event(), create_test_event()];
+        let events = vec![
+            create_test_event(),
+            create_test_event(),
+            create_test_event(),
+        ];
 
         history.append_batch(events).await;
 

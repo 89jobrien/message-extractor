@@ -53,7 +53,8 @@ impl PathSanitizer {
     pub fn sanitize_relative(path: &Path, base: &Path) -> String {
         path.strip_prefix(base)
             .ok()
-            .and_then(|p| p.to_str()).map_or_else(|| Self::sanitize(path), String::from)
+            .and_then(|p| p.to_str())
+            .map_or_else(|| Self::sanitize(path), String::from)
     }
 
     /// Check if a sanitized path contains no PII (for testing)
