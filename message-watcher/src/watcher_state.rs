@@ -13,11 +13,10 @@
 
 use crate::{
     extract_new_messages, sanitizer::PathSanitizer, EventBroadcaster, FileOffset, FileState,
-    FileStateStore, MessageEvent, MessageHistory, ProviderResolver, WatcherConfig,
+    FileStateStore, MessageEvent, MessageHistory, MessageStore, ProviderResolver, WatcherConfig,
 };
 use message_extractor::{ExtractorRegistry, Provider};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::fs;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -54,6 +53,7 @@ pub struct WatcherState<State = Unconfigured> {
     file_state_store: FileStateStore,
     broadcaster: EventBroadcaster,
     message_history: MessageHistory,
+    message_store: MessageStore,
     resolver: ProviderResolver,
     task_semaphore: Arc<Semaphore>,
     /// Watcher is only present in Running state to keep it alive
@@ -91,26 +91,30 @@ impl<State> WatcherState<State> {
     }
 
     /// Recursively find all session files in a directory
-    fn find_session_files(dir: &Path) -> Vec<PathBuf> {
-        let mut files = Vec::new();
+    fn find_session_files(
+        dir: &Path,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<PathBuf>> + Send + '_>> {
+        Box::pin(async move {
+            let mut files = Vec::new();
 
-        if let Ok(entries) = fs::read_dir(dir) {
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
+            if let Ok(mut entries) = tokio::fs::read_dir(dir).await {
+                while let Ok(Some(entry)) = entries.next_entry().await {
+                    let path = entry.path();
 
-                if path.is_dir() {
-                    files.extend(Self::find_session_files(&path));
-                } else if path.is_file() {
-                    if let Some(ext) = path.extension() {
-                        if ext == "jsonl" || ext == "json" {
-                            files.push(path);
+                    if path.is_dir() {
+                        files.extend(Self::find_session_files(&path).await);
+                    } else if path.is_file() {
+                        if let Some(ext) = path.extension() {
+                            if ext == "jsonl" || ext == "json" {
+                                files.push(path);
+                            }
                         }
                     }
                 }
             }
-        }
 
-        files
+            files
+        })
     }
 }
 
@@ -132,6 +136,7 @@ impl WatcherState<Unconfigured> {
             file_state_store: FileStateStore::new(),
             broadcaster,
             message_history: MessageHistory::new(config.max_history_size()),
+            message_store: MessageStore::new(config.cache_db_path().clone()),
             resolver,
             task_semaphore,
             watcher: None,
@@ -153,6 +158,7 @@ impl WatcherState<Unconfigured> {
             file_state_store: self.file_state_store,
             broadcaster: self.broadcaster,
             message_history: self.message_history,
+            message_store: self.message_store,
             watcher: None,
             resolver: self.resolver,
             task_semaphore: self.task_semaphore,
@@ -174,8 +180,24 @@ impl WatcherState<Configured> {
     /// the registry is configured. If it panics, there's a programming error
     /// in the state machine implementation.
     #[allow(clippy::expect_used)] // Type-state invariant guarantees registry is Some
+    #[allow(clippy::too_many_lines)]
     pub async fn initialize(self) -> WatcherState<Initialized> {
         info!("Initializing file states...");
+
+        if let Err(err) = self.message_store.init().await {
+            warn!(error = %err, "Failed to initialize message store");
+        }
+
+        match self.message_store.load_all().await {
+            Ok(events) => {
+                if !events.is_empty() {
+                    self.message_history.append_batch(events).await;
+                }
+            }
+            Err(err) => {
+                warn!(error = %err, "Failed to load cached messages");
+            }
+        }
 
         let registry = self.registry.as_ref().expect("registry must be configured");
 
@@ -193,7 +215,7 @@ impl WatcherState<Configured> {
                 provider = ?provider,
                 "Scanning for session files"
             );
-            let session_files = Self::find_session_files(dir);
+            let session_files = Self::find_session_files(dir).await;
             info!(
                 provider = ?provider,
                 file_count = session_files.len(),
@@ -209,7 +231,8 @@ impl WatcherState<Configured> {
                     Ok(messages) => {
                         let message_count = messages.len();
 
-                        let file_offset = fs::metadata(&path)
+                        let file_offset = tokio::fs::metadata(&path)
+                            .await
                             .map_or_else(|_| FileOffset::zero(), |m| FileOffset::new(m.len()));
 
                         let mut state = FileState::new(message_count);
@@ -218,12 +241,34 @@ impl WatcherState<Configured> {
 
                         let events: Vec<_> = messages
                             .into_iter()
-                            .map(|message| {
-                                MessageEvent::new(*provider, PathSanitizer::sanitize(&path), message)
+                            .enumerate()
+                            .map(|(index, message)| {
+                                (
+                                    MessageEvent::new(
+                                        *provider,
+                                        PathSanitizer::sanitize(&path),
+                                        message,
+                                    ),
+                                    index,
+                                )
                             })
                             .collect();
+                        let fallback_events: Vec<_> =
+                            events.iter().map(|(event, _)| event.clone()).collect();
 
-                        self.message_history.append_batch(events).await;
+                        match self.message_store.insert_events(events).await {
+                            Ok(inserted) => {
+                                if !inserted.is_empty() {
+                                    self.message_history.append_batch(inserted).await;
+                                }
+                            }
+                            Err(err) => {
+                                warn!(error = %err, "Failed to cache messages during init");
+                                if !fallback_events.is_empty() {
+                                    self.message_history.append_batch(fallback_events).await;
+                                }
+                            }
+                        }
 
                         if message_count > 0 {
                             info!(
@@ -254,6 +299,7 @@ impl WatcherState<Configured> {
             file_state_store: self.file_state_store,
             broadcaster: self.broadcaster,
             message_history: self.message_history,
+            message_store: self.message_store,
             resolver: self.resolver,
             task_semaphore: self.task_semaphore,
             watcher: None,
@@ -310,6 +356,7 @@ impl WatcherState<Initialized> {
             file_state_store: self.file_state_store,
             broadcaster: self.broadcaster,
             message_history: self.message_history,
+            message_store: self.message_store,
             resolver: self.resolver,
             task_semaphore: self.task_semaphore,
             watcher: Some(watcher), // Store the watcher so it stays alive
@@ -381,20 +428,36 @@ impl WatcherState<Running> {
                 "Found new messages"
             );
 
-            for message in new_messages {
+            for (offset, message) in new_messages.into_iter().enumerate() {
+                let index = previous_count + offset;
                 let event = MessageEvent::new(provider, PathSanitizer::sanitize(path), message);
-                self.message_history.append(event.clone()).await;
+                let mut should_broadcast = true;
 
-                if let Err(e) = self.broadcaster.broadcast(event) {
-                    warn!(
-                        error = %e,
-                        "Failed to send event (no receivers?)"
-                    );
+                match self.message_store.insert_event(event.clone(), index).await {
+                    Ok(true) => {
+                        self.message_history.append(event.clone()).await;
+                    }
+                    Ok(false) => {
+                        should_broadcast = false;
+                    }
+                    Err(err) => {
+                        warn!(error = %err, "Failed to cache message");
+                        self.message_history.append(event.clone()).await;
+                    }
+                }
+
+                if should_broadcast {
+                    if let Err(e) = self.broadcaster.broadcast(event) {
+                        warn!(
+                            error = %e,
+                            "Failed to send event (no receivers?)"
+                        );
+                    }
                 }
             }
         }
 
-        let file_offset = match fs::metadata(path) {
+        let file_offset = match tokio::fs::metadata(path).await {
             Ok(metadata) => FileOffset::new(metadata.len()),
             Err(e) => {
                 warn!(
@@ -472,6 +535,7 @@ impl Clone for WatcherState<Running> {
             file_state_store: self.file_state_store.clone(),
             broadcaster: self.broadcaster.clone(),
             message_history: self.message_history.clone(),
+            message_store: self.message_store.clone(),
             resolver: self.resolver.clone(),
             task_semaphore: Arc::clone(&self.task_semaphore),
             watcher: None, // Watcher is not cloneable and only the original keeps it alive

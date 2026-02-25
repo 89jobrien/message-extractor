@@ -1,10 +1,9 @@
 use crate::{
     extract_new_messages, sanitizer::PathSanitizer, EventBroadcaster, FileOffset, FileState,
-    FileStateStore, MessageEvent, MessageHistory, ProviderResolver, WatcherConfig,
+    FileStateStore, MessageEvent, MessageHistory, MessageStore, ProviderResolver, WatcherConfig,
 };
 use message_extractor::{ExtractorRegistry, Provider};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{broadcast, Semaphore};
@@ -24,6 +23,7 @@ pub struct WatcherState {
     file_state_store: FileStateStore,
     broadcaster: EventBroadcaster,
     message_history: MessageHistory,
+    message_store: MessageStore,
     resolver: ProviderResolver,
     task_semaphore: Arc<Semaphore>,
 }
@@ -41,6 +41,7 @@ impl WatcherState {
             file_state_store: FileStateStore::new(),
             broadcaster,
             message_history: MessageHistory::new(config.max_history_size()),
+            message_store: MessageStore::new(config.cache_db_path().clone()),
             resolver,
             task_semaphore,
         };
@@ -74,34 +75,53 @@ impl WatcherState {
     }
 
     /// Recursively find all session files in a directory
-    fn find_session_files(dir: &Path) -> Vec<PathBuf> {
-        let mut files = Vec::new();
+    fn find_session_files(
+        dir: &Path,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<PathBuf>> + Send + '_>> {
+        Box::pin(async move {
+            let mut files = Vec::new();
 
-        if let Ok(entries) = fs::read_dir(dir) {
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
+            if let Ok(mut entries) = tokio::fs::read_dir(dir).await {
+                while let Ok(Some(entry)) = entries.next_entry().await {
+                    let path = entry.path();
 
-                if path.is_dir() {
-                    // Recurse into subdirectories
-                    files.extend(Self::find_session_files(&path));
-                } else if path.is_file() {
-                    // Check for session file extensions
-                    if let Some(ext) = path.extension() {
-                        if ext == "jsonl" || ext == "json" {
-                            files.push(path);
+                    if path.is_dir() {
+                        // Recurse into subdirectories
+                        files.extend(Self::find_session_files(&path).await);
+                    } else if path.is_file() {
+                        // Check for session file extensions
+                        if let Some(ext) = path.extension() {
+                            if ext == "jsonl" || ext == "json" {
+                                files.push(path);
+                            }
                         }
                     }
                 }
             }
-        }
 
-        files
+            files
+        })
     }
 
     /// Initialize file states by scanning all provider directories recursively
     /// This populates the state map without sending events (fresh start)
     pub async fn initialize_file_states(&self) {
         info!("Initializing file states...");
+
+        if let Err(err) = self.message_store.init().await {
+            warn!(error = %err, "Failed to initialize message store");
+        }
+
+        match self.message_store.load_all().await {
+            Ok(events) => {
+                if !events.is_empty() {
+                    self.message_history.append_batch(events).await;
+                }
+            }
+            Err(err) => {
+                warn!(error = %err, "Failed to load cached messages");
+            }
+        }
 
         for (provider, dir) in self.config.provider_paths() {
             if !dir.exists() {
@@ -117,7 +137,7 @@ impl WatcherState {
                 provider = ?provider,
                 "Scanning for session files"
             );
-            let session_files = Self::find_session_files(dir);
+            let session_files = Self::find_session_files(dir).await;
             info!(
                 provider = ?provider,
                 file_count = session_files.len(),
@@ -136,25 +156,46 @@ impl WatcherState {
                         let message_count = messages.len();
 
                         // Get current file offset for incremental reading
-                        let file_offset = fs::metadata(&path)
+                        let file_offset = tokio::fs::metadata(&path)
+                            .await
                             .map_or_else(|_| FileOffset::zero(), |m| FileOffset::new(m.len()));
 
                         // Store file state with offset tracking
                         let mut state = FileState::new(message_count);
                         state.set_offset(file_offset);
-                        self.file_state_store
-                            .update(path.clone(), state)
-                            .await;
+                        self.file_state_store.update(path.clone(), state).await;
 
                         // Add all messages to history for replay to new clients
                         let events: Vec<_> = messages
                             .into_iter()
-                            .map(|message| {
-                                MessageEvent::new(*provider, PathSanitizer::sanitize(&path), message)
+                            .enumerate()
+                            .map(|(index, message)| {
+                                (
+                                    MessageEvent::new(
+                                        *provider,
+                                        PathSanitizer::sanitize(&path),
+                                        message,
+                                    ),
+                                    index,
+                                )
                             })
                             .collect();
+                        let fallback_events: Vec<_> =
+                            events.iter().map(|(event, _)| event.clone()).collect();
 
-                        self.message_history.append_batch(events).await;
+                        match self.message_store.insert_events(events).await {
+                            Ok(inserted) => {
+                                if !inserted.is_empty() {
+                                    self.message_history.append_batch(inserted).await;
+                                }
+                            }
+                            Err(err) => {
+                                warn!(error = %err, "Failed to cache messages during init");
+                                if !fallback_events.is_empty() {
+                                    self.message_history.append_batch(fallback_events).await;
+                                }
+                            }
+                        }
 
                         if message_count > 0 {
                             info!(
@@ -230,29 +271,38 @@ impl WatcherState {
             );
 
             // Broadcast each new message
-            for message in new_messages {
-                let event = MessageEvent::new(
-                    provider,
-                    PathSanitizer::sanitize(path),
-                    message,
-                );
+            for (offset, message) in new_messages.into_iter().enumerate() {
+                let index = previous_count + offset;
+                let event = MessageEvent::new(provider, PathSanitizer::sanitize(path), message);
+                let mut should_broadcast = true;
 
-                // Store in message history using the component
-                self.message_history.append(event.clone()).await;
+                match self.message_store.insert_event(event.clone(), index).await {
+                    Ok(true) => {
+                        self.message_history.append(event.clone()).await;
+                    }
+                    Ok(false) => {
+                        should_broadcast = false;
+                    }
+                    Err(err) => {
+                        warn!(error = %err, "Failed to cache message");
+                        self.message_history.append(event.clone()).await;
+                    }
+                }
 
-                // Broadcast to SSE clients using the component
-                if let Err(e) = self.broadcaster.broadcast(event) {
-                    warn!(
-                        error = %e,
-                        "Failed to send event (no receivers?)"
-                    );
+                if should_broadcast {
+                    if let Err(e) = self.broadcaster.broadcast(event) {
+                        warn!(
+                            error = %e,
+                            "Failed to send event (no receivers?)"
+                        );
+                    }
                 }
             }
         }
 
         // Track file offset for incremental reading (infrastructure for future optimization)
         // Get current file size to use as offset for next read
-        let file_offset = match fs::metadata(path) {
+        let file_offset = match tokio::fs::metadata(path).await {
             Ok(metadata) => FileOffset::new(metadata.len()),
             Err(e) => {
                 warn!(
