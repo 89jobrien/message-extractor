@@ -16,6 +16,7 @@ pub fn app() -> Html {
     let selected_provider = use_state(|| None::<String>);
     let search_query = use_state(|| String::new());
     let dark_mode = use_state(|| load_dark_mode());
+    let message_limit = use_state(load_message_limit);
     let last_fetch_error = use_state(|| None::<String>);
     let last_fetch_count = use_state(|| None::<usize>);
     let is_loading = use_state(|| false);
@@ -26,6 +27,7 @@ pub fn app() -> Html {
         let last_fetch_error = last_fetch_error.clone();
         let last_fetch_count = last_fetch_count.clone();
         let is_loading = is_loading.clone();
+        let message_limit = message_limit.clone();
 
         Callback::from(move |load_all: bool| {
             let messages = messages.clone();
@@ -33,10 +35,11 @@ pub fn app() -> Html {
             let last_fetch_error = last_fetch_error.clone();
             let last_fetch_count = last_fetch_count.clone();
             let is_loading = is_loading.clone();
+            let message_limit = message_limit.clone();
             let url = if load_all {
                 "http://localhost:3030/messages?all=true".to_string()
             } else {
-                "http://localhost:3030/messages?limit=500".to_string()
+                format!("http://localhost:3030/messages?limit={}", *message_limit)
             };
 
             spawn_local(async move {
@@ -174,7 +177,7 @@ pub fn app() -> Html {
                     if *show_controls {
                         html! {
                             <div style="background: var(--card-color); border: 0; border-left: 2px solid #3b82f6; padding: 8px 12px; margin-bottom: 8px;">
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
                                     <div>
                                         <label style="display: block; font-size: 10px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px;">
                                             {"Filter Mode"}
@@ -223,6 +226,30 @@ pub fn app() -> Html {
                                                 })
                                             }
                                         </select>
+                                    </div>
+                                    <div>
+                                        <label style="display: block; font-size: 10px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px;">
+                                            {"Fetch Limit"}
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={message_limit.to_string()}
+                                            oninput={{
+                                                let message_limit = message_limit.clone();
+                                                move |e: InputEvent| {
+                                                    let target = e.target().unwrap();
+                                                    let input = target.dyn_into::<web_sys::HtmlInputElement>().unwrap();
+                                                    if let Ok(value) = input.value().parse::<usize>() {
+                                                        if value > 0 {
+                                                            message_limit.set(value);
+                                                            save_message_limit(value);
+                                                        }
+                                                    }
+                                                }
+                                            }}
+                                            style="width: 100%; padding: 5px 8px; border: 1px solid var(--border-color); border-radius: 0; font-size: 12px; background: var(--bg-color); color: var(--text-color); font-family: inherit;"
+                                        />
                                     </div>
                                     <div style="grid-column: 1 / -1;">
                                         <label style="display: block; font-size: 10px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px;">
@@ -374,6 +401,7 @@ pub fn app() -> Html {
                         <span style="color: var(--muted-text); text-transform: uppercase; letter-spacing: 0.5px;">{"Debug"}</span>
                         <span style="margin-left: 8px;">{"Total: "}{messages.len()}</span>
                         <span style="margin-left: 8px;">{"Visible: "}{filtered_messages.len()}</span>
+                        <span style="margin-left: 8px;">{"Limit: "}{*message_limit}</span>
                         {
                             if let Some(count) = &*last_fetch_count {
                                 html! { <span style="margin-left: 8px;">{"Last fetch: "}{count}{" messages"}</span> }
@@ -660,10 +688,25 @@ fn load_dark_mode() -> bool {
         .unwrap_or(false)
 }
 
+fn load_message_limit() -> usize {
+    web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item("message_limit").ok().flatten())
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(500)
+}
+
 /// Save dark mode preference to localStorage
 fn save_dark_mode(enabled: bool) {
     if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
         let _ = storage.set_item("dark_mode", if enabled { "true" } else { "false" });
+    }
+}
+
+fn save_message_limit(value: usize) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item("message_limit", &value.to_string());
     }
 }
 

@@ -195,4 +195,5 @@ All styles are inline in `app.rs`. To customize:
 ### Message History Limit
 
 The frontend requests recent messages by default and can load all on demand.
+Use the Control Panel "Fetch Limit" field to adjust the limit (stored in localStorage).
 The backend history cache is bounded by `max_history_size` in `message-watcher/src/config.rs`.
