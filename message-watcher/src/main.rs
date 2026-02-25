@@ -3,9 +3,43 @@ use message_extractor::providers::{
     GeminiExtractor, OpenCodeExtractor,
 };
 use message_extractor::{ExtractorRegistry, Provider};
-use message_watcher::{create_router, WatcherConfig, WatcherState};
+use message_watcher::{create_router, MessageStore, WatcherConfig, WatcherState};
+use tokio::signal;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
+
+/// Wait for shutdown signal (Ctrl+C or SIGTERM)
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(err) = signal::ctrl_c().await {
+            error!(error = %err, "Failed to install Ctrl+C handler");
+        }
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        match signal::unix::signal(signal::unix::SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+            }
+            Err(err) => {
+                error!(error = %err, "Failed to install signal handler");
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = ctrl_c => {
+            info!("Received Ctrl+C signal");
+        }
+        () = terminate => {
+            info!("Received SIGTERM signal");
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -49,8 +83,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 3. Initialize file states (Initialized state)
     let watcher = watcher.initialize().await;
 
+    let store = MessageStore::new(config.cache_db_path().clone());
+    if let Err(err) = store.init().await {
+        error!(error = %err, "Failed to initialize message store for API");
+    }
+
     // Create router
-    let app = create_router(event_tx, messages);
+    let app = create_router(event_tx, messages, store);
 
     // 4. Run the watcher (Running state)
     // Note: Cannot call run() without initialize() - compile error!
@@ -71,13 +110,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    // Start server
+    // Start server with graceful shutdown
     info!(
         address = %addr,
         "Server listening"
     );
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
 
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    info!("Server shut down gracefully");
     Ok(())
 }
