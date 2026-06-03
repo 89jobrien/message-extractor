@@ -2,6 +2,9 @@ use crate::{
     extract_new_messages, sanitizer::PathSanitizer, EventBroadcaster, FileOffset, FileState,
     FileStateStore, MessageEvent, MessageHistory, MessageStore, ProviderResolver, WatcherConfig,
 };
+
+/// Capacity of the internal mpsc channel used to relay notify events to the async task.
+const NOTIFY_CHANNEL_CAPACITY: usize = 100;
 use message_extractor::{ExtractorRegistry, Provider};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
@@ -340,13 +343,14 @@ impl WatcherState {
     /// Returns an error if:
     /// - The notify watcher cannot be created
     /// - Watching a directory fails (e.g., permission denied, path doesn't exist)
+    #[allow(dead_code)] // Legacy entry point; superseded by WatcherState type-state API
     pub async fn run_watcher(self: Arc<Self>) -> notify::Result<()> {
         info!("Starting file system watcher...");
 
         // Initialize states first
         self.initialize_file_states().await;
 
-        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(NOTIFY_CHANNEL_CAPACITY);
 
         // Create notify watcher
         let mut watcher = RecommendedWatcher::new(

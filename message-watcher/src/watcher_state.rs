@@ -15,6 +15,9 @@ use crate::{
     extract_new_messages, sanitizer::PathSanitizer, EventBroadcaster, FileOffset, FileState,
     FileStateStore, MessageEvent, MessageHistory, MessageStore, ProviderResolver, WatcherConfig,
 };
+
+/// Capacity of the internal mpsc channel used to relay notify events to the async task.
+const NOTIFY_CHANNEL_CAPACITY: usize = 100;
 use message_extractor::{ExtractorRegistry, Provider};
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::marker::PhantomData;
@@ -169,130 +172,27 @@ impl WatcherState<Unconfigured> {
 
 /// Methods available ONLY in Configured state
 impl WatcherState<Configured> {
-    /// Initialize file states by scanning all provider directories
+    /// Initialize file states by scanning all provider directories.
     ///
     /// Transitions from `Configured` -> `Initialized` state.
     /// This scans existing files and populates the state map.
     ///
     /// # Panics
     ///
-    /// This should never panic in normal use - the type-state pattern ensures
-    /// the registry is configured. If it panics, there's a programming error
-    /// in the state machine implementation.
+    /// This should never panic in normal use — the type-state pattern ensures the
+    /// registry is configured.  If it panics, there is a programming error in the
+    /// state machine implementation.
     #[allow(clippy::expect_used)] // Type-state invariant guarantees registry is Some
-    #[allow(clippy::too_many_lines)]
     pub async fn initialize(self) -> WatcherState<Initialized> {
         info!("Initializing file states...");
 
-        if let Err(err) = self.message_store.init().await {
-            warn!(error = %err, "Failed to initialize message store");
-        }
-
-        match self.message_store.load_all().await {
-            Ok(events) => {
-                if !events.is_empty() {
-                    self.message_history.append_batch(events).await;
-                }
-            }
-            Err(err) => {
-                warn!(error = %err, "Failed to load cached messages");
-            }
-        }
+        self.load_cached_messages().await;
 
         let registry = self.registry.as_ref().expect("registry must be configured");
-
-        for (provider, dir) in self.config.provider_paths() {
-            if !dir.exists() {
-                warn!(
-                    provider = ?provider,
-                    directory = %dir.display(),
-                    "Provider directory does not exist"
-                );
-                continue;
-            }
-
-            info!(
-                provider = ?provider,
-                "Scanning for session files"
-            );
-            let session_files = Self::find_session_files(dir).await;
-            info!(
-                provider = ?provider,
-                file_count = session_files.len(),
-                "Found session files"
-            );
-
-            for path in session_files {
-                let Some(extractor) = registry.get(*provider) else {
-                    continue;
-                };
-
-                match extractor.extract_messages(&path).await {
-                    Ok(messages) => {
-                        let message_count = messages.len();
-
-                        let file_offset = tokio::fs::metadata(&path)
-                            .await
-                            .map_or_else(|_| FileOffset::zero(), |m| FileOffset::new(m.len()));
-
-                        let mut state = FileState::new(message_count);
-                        state.set_offset(file_offset);
-                        self.file_state_store.update(path.clone(), state).await;
-
-                        let events: Vec<_> = messages
-                            .into_iter()
-                            .enumerate()
-                            .map(|(index, message)| {
-                                (
-                                    MessageEvent::new(
-                                        *provider,
-                                        PathSanitizer::sanitize(&path),
-                                        message,
-                                    ),
-                                    index,
-                                )
-                            })
-                            .collect();
-                        let fallback_events: Vec<_> =
-                            events.iter().map(|(event, _)| event.clone()).collect();
-
-                        match self.message_store.insert_events(events).await {
-                            Ok(inserted) => {
-                                if !inserted.is_empty() {
-                                    self.message_history.append_batch(inserted).await;
-                                }
-                            }
-                            Err(err) => {
-                                warn!(error = %err, "Failed to cache messages during init");
-                                if !fallback_events.is_empty() {
-                                    self.message_history.append_batch(fallback_events).await;
-                                }
-                            }
-                        }
-
-                        if message_count > 0 {
-                            info!(
-                                file = %PathSanitizer::sanitize(&path),
-                                message_count = message_count,
-                                provider = ?provider,
-                                "File initialized"
-                            );
-                        }
-                    }
-                    Err(e) => {
-                        warn!(
-                            file = %PathSanitizer::sanitize(&path),
-                            error = %e,
-                            "Failed to initialize file"
-                        );
-                    }
-                }
-            }
-        }
+        self.scan_all_providers(registry).await;
 
         info!("File state initialization complete");
 
-        // Transition to Initialized state
         WatcherState {
             config: self.config,
             registry: self.registry,
@@ -304,6 +204,121 @@ impl WatcherState<Configured> {
             task_semaphore: self.task_semaphore,
             watcher: None,
             _state: PhantomData,
+        }
+    }
+
+    /// Load previously cached messages from the persistent store into memory.
+    async fn load_cached_messages(&self) {
+        if let Err(err) = self.message_store.init().await {
+            warn!(error = %err, "Failed to initialize message store");
+        }
+
+        match self.message_store.load_all().await {
+            Ok(events) if !events.is_empty() => {
+                self.message_history.append_batch(events).await;
+            }
+            Ok(_) => {}
+            Err(err) => {
+                warn!(error = %err, "Failed to load cached messages");
+            }
+        }
+    }
+
+    /// Scan all configured provider directories and initialise per-file state.
+    async fn scan_all_providers(&self, registry: &Arc<ExtractorRegistry>) {
+        for (provider, dir) in self.config.provider_paths() {
+            if !dir.exists() {
+                warn!(
+                    provider = ?provider,
+                    directory = %dir.display(),
+                    "Provider directory does not exist"
+                );
+                continue;
+            }
+
+            info!(provider = ?provider, "Scanning for session files");
+            let session_files = Self::find_session_files(dir).await;
+            info!(
+                provider = ?provider,
+                file_count = session_files.len(),
+                "Found session files"
+            );
+
+            for path in session_files {
+                self.initialize_one_file(&path, *provider, registry).await;
+            }
+        }
+    }
+
+    /// Extract messages from a single file and record them in state + history.
+    async fn initialize_one_file(
+        &self,
+        path: &std::path::Path,
+        provider: message_extractor::Provider,
+        registry: &Arc<ExtractorRegistry>,
+    ) {
+        let Some(extractor) = registry.get(provider) else {
+            return;
+        };
+
+        match extractor.extract_messages(path).await {
+            Ok(messages) => {
+                let message_count = messages.len();
+
+                let file_offset = tokio::fs::metadata(path)
+                    .await
+                    .map_or_else(|_| FileOffset::zero(), |m| FileOffset::new(m.len()));
+
+                let mut state = FileState::new(message_count);
+                state.set_offset(file_offset);
+                self.file_state_store.update(path.to_path_buf(), state).await;
+
+                let events: Vec<_> = messages
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, message)| {
+                        (
+                            MessageEvent::new(
+                                provider,
+                                PathSanitizer::sanitize(path),
+                                message,
+                            ),
+                            index,
+                        )
+                    })
+                    .collect();
+                let fallback_events: Vec<_> =
+                    events.iter().map(|(event, _)| event.clone()).collect();
+
+                match self.message_store.insert_events(events).await {
+                    Ok(inserted) if !inserted.is_empty() => {
+                        self.message_history.append_batch(inserted).await;
+                    }
+                    Ok(_) => {}
+                    Err(err) => {
+                        warn!(error = %err, "Failed to cache messages during init");
+                        if !fallback_events.is_empty() {
+                            self.message_history.append_batch(fallback_events).await;
+                        }
+                    }
+                }
+
+                if message_count > 0 {
+                    info!(
+                        file = %PathSanitizer::sanitize(path),
+                        message_count = message_count,
+                        provider = ?provider,
+                        "File initialized"
+                    );
+                }
+            }
+            Err(e) => {
+                warn!(
+                    file = %PathSanitizer::sanitize(path),
+                    error = %e,
+                    "Failed to initialize file"
+                );
+            }
         }
     }
 }
@@ -323,7 +338,7 @@ impl WatcherState<Initialized> {
     pub fn run(self) -> notify::Result<WatcherState<Running>> {
         info!("Starting file system watcher...");
 
-        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(NOTIFY_CHANNEL_CAPACITY);
 
         let mut watcher = RecommendedWatcher::new(
             move |res: notify::Result<Event>| {
@@ -497,28 +512,24 @@ impl WatcherState<Running> {
                         if ext != "json" && ext != "jsonl" {
                             continue;
                         }
-                    } else {
-                        // Skip files without extensions
-                        continue;
-                    }
-
-                    let Some(provider) = self.provider_for_path(&path) else {
-                        warn!(
-                            file = %PathSanitizer::sanitize(&path),
-                            "Unknown provider for path"
-                        );
-                        continue;
-                    };
-
-                    let semaphore = Arc::clone(&self.task_semaphore);
-                    let state_clone = self.clone();
-                    tokio::spawn(async move {
-                        let Ok(_permit) = semaphore.acquire().await else {
-                            error!("Task semaphore closed unexpectedly");
-                            return;
+                        // merged code follows:
+                        let Some(provider) = self.provider_for_path(&path) else {
+                            warn!(
+                                file = %PathSanitizer::sanitize(&path),
+                                "Unknown provider for path"
+                            );
+                            continue;
                         };
-                        state_clone.handle_file_event(&path, provider).await;
-                    });
+                        let semaphore = Arc::clone(&self.task_semaphore);
+                        let state_clone = self.clone();
+                        tokio::spawn(async move {
+                            let Ok(_permit) = semaphore.acquire().await else {
+                                error!("Task semaphore closed unexpectedly");
+                                return;
+                            };
+                            state_clone.handle_file_event(&path, provider).await;
+                        });
+                    }
                 }
             }
             _ => {}

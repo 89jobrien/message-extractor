@@ -1,4 +1,8 @@
 use crate::{MessageEvent, MessageStore};
+
+/// Default number of recent messages returned when the `all` query param is absent.
+const DEFAULT_MESSAGES_LIMIT: usize = 500;
+
 use axum::{
     extract::{Query, State},
     response::sse::{Event, Sse},
@@ -108,7 +112,7 @@ async fn messages_handler(
     State(state): State<AppState>,
     Query(query): Query<MessagesQuery>,
 ) -> Result<Json<Vec<MessageEvent>>, (axum::http::StatusCode, String)> {
-    let limit = query.limit.unwrap_or(500);
+    let limit = query.limit.unwrap_or(DEFAULT_MESSAGES_LIMIT);
     let result = if query.all.unwrap_or(false) {
         state.store.load_all().await
     } else {

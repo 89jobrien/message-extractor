@@ -98,9 +98,12 @@ impl MessageHistory {
     }
 }
 
+/// Default maximum number of messages retained in the in-memory history.
+const DEFAULT_MAX_HISTORY_SIZE: usize = 10_000;
+
 impl Default for MessageHistory {
     fn default() -> Self {
-        Self::new(10_000) // Default to 10k messages
+        Self::new(DEFAULT_MAX_HISTORY_SIZE)
     }
 }
 

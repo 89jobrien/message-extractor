@@ -1,7 +1,9 @@
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
-use crate::parsing_helpers::parse_json_array_auto_file;
-use crate::types::{MessageRole, Provider, SimpleMessage};
+use crate::parsing_helpers::{
+    parse_json_array_auto_file, parse_standard_role, parse_unix_millis_timestamp,
+};
+use crate::types::{Provider, SimpleMessage};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::path::Path;
@@ -21,20 +23,9 @@ impl MessageExtractor for CursorExtractor {
 
 fn parse_cursor_message(value: &Value) -> Option<SimpleMessage> {
     let role_str = value.get("role")?.as_str()?;
-    let role = match role_str {
-        "user" => MessageRole::User,
-        "assistant" => MessageRole::Assistant,
-        "system" => MessageRole::System,
-        _ => return None,
-    };
-
+    let role = parse_standard_role(role_str)?;
     let content = value.get("message")?.as_str()?.to_string();
-
-    let timestamp = value
-        .get("timestamp")
-        .and_then(serde_json::Value::as_i64)
-        .and_then(chrono::DateTime::from_timestamp_millis)
-        .map(|t| t.with_timezone(&chrono::Utc));
+    let timestamp = parse_unix_millis_timestamp(value, "timestamp");
 
     Some(SimpleMessage {
         role,

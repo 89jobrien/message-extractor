@@ -45,36 +45,41 @@ use tokio::io::{AsyncBufReadExt, AsyncSeekExt, BufReader};
 /// # Ok(())
 /// # }
 /// ```
-pub async fn read_jsonl_from_offset(path: &Path, offset: FileOffset) -> io::Result<Vec<String>> {
-    let file = File::open(path).await?;
-    let mut reader = BufReader::new(file);
-
-    // Seek to the specified offset
-    if !offset.is_zero() {
-        reader.seek(SeekFrom::Start(offset.as_u64())).await?;
+/// Strip a trailing `\n` (and optional preceding `\r`) from a string in place.
+fn strip_line_ending(line: &mut String) {
+    if line.ends_with('\n') {
+        line.pop();
+        if line.ends_with('\r') {
+            line.pop();
+        }
     }
+}
 
-    // Read all lines from the offset to the end
+/// Collect non-empty lines from a buffered reader into a `Vec<String>`.
+async fn collect_lines(reader: &mut BufReader<File>) -> io::Result<Vec<String>> {
     let mut lines = Vec::new();
     let mut line = String::new();
 
     while reader.read_line(&mut line).await? > 0 {
-        // Remove trailing newline
-        if line.ends_with('\n') {
-            line.pop();
-            if line.ends_with('\r') {
-                line.pop();
-            }
-        }
-
+        strip_line_ending(&mut line);
         if !line.is_empty() {
             lines.push(line.clone());
         }
-
         line.clear();
     }
 
     Ok(lines)
+}
+
+pub async fn read_jsonl_from_offset(path: &Path, offset: FileOffset) -> io::Result<Vec<String>> {
+    let file = File::open(path).await?;
+    let mut reader = BufReader::new(file);
+
+    if !offset.is_zero() {
+        reader.seek(SeekFrom::Start(offset.as_u64())).await?;
+    }
+
+    collect_lines(&mut reader).await
 }
 
 #[cfg(test)]

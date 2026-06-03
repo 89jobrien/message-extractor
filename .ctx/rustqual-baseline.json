@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "quality_score": 0.2985416666666666,
+  "iosp_score": 0.96875,
+  "violations": 5,
+  "total": 279,
+  "complexity_warnings": 7,
+  "magic_number_warnings": 13,
+  "nesting_depth_warnings": 2,
+  "function_length_warnings": 10,
+  "unsafe_warnings": 0,
+  "error_handling_warnings": 9,
+  "duplicate_groups": 7,
+  "dead_code_warnings": 38,
+  "fragment_groups": 28,
+  "boilerplate_warnings": 21,
+  "srp_struct_warnings": 0,
+  "srp_module_warnings": 5,
+  "wildcard_import_warnings": 0,
+  "sdp_violations": 0,
+  "coupling_warnings": 0,
+  "coupling_cycles": 0,
+  "tq_no_assertion_warnings": 0,
+  "tq_no_sut_warnings": 3,
+  "tq_untested_warnings": 45,
+  "tq_uncovered_warnings": 0,
+  "tq_untested_logic_warnings": 0,
+  "structural_srp_warnings": 0,
+  "structural_coupling_warnings": 1,
+  "total_findings": 199,
+  "violation_details": [
+    {
+      "name": "WatcherState<Configured>::initialize",
+      "file": "message-watcher/src/watcher_state.rs",
+      "line": 184
+    },
+    {
+      "name": "WatcherState::initialize_file_states",
+      "file": "message-watcher/src/watcher.rs",
+      "line": 108
+    },
+    {
+      "name": "WatcherState::run_watcher",
+      "file": "message-watcher/src/watcher.rs",
+      "line": 343
+    },
+    {
+      "name": "main",
+      "file": "message-watcher/src/main.rs",
+      "line": 45
+    },
+    {
+      "name": "read_jsonl_from_offset",
+      "file": "message-watcher/src/incremental_reader.rs",
+      "line": 48
+    }
+  ]
+}

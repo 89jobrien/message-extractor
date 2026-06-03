@@ -1,7 +1,9 @@
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
-use crate::parsing_helpers::parse_json_array_auto_file;
-use crate::types::{MessageRole, Provider, SimpleMessage};
+use crate::parsing_helpers::{
+    parse_json_array_auto_file, parse_rfc3339_timestamp, parse_standard_role,
+};
+use crate::types::{Provider, SimpleMessage};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::path::Path;
@@ -21,20 +23,9 @@ impl MessageExtractor for DroidExtractor {
 
 fn parse_droid_message(value: &Value) -> Option<SimpleMessage> {
     let role_str = value.get("role")?.as_str()?;
-    let role = match role_str {
-        "user" => MessageRole::User,
-        "assistant" => MessageRole::Assistant,
-        "system" => MessageRole::System,
-        _ => return None,
-    };
-
+    let role = parse_standard_role(role_str)?;
     let content = value.get("content")?.as_str()?.to_string();
-
-    let timestamp = value
-        .get("timestamp")
-        .and_then(|t| t.as_str())
-        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-        .map(|t| t.with_timezone(&chrono::Utc));
+    let timestamp = parse_rfc3339_timestamp(value, "timestamp");
 
     Some(SimpleMessage {
         role,

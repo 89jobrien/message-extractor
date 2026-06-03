@@ -42,7 +42,7 @@
 //! ```
 
 use crate::error::Result;
-use crate::types::SimpleMessage;
+use crate::types::{MessageRole, SimpleMessage};
 use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
 use std::path::Path;
@@ -51,6 +51,58 @@ use tokio::fs::{self, File};
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 const JSON_ARRAY_STREAM_THRESHOLD_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Parse a standard "user" / "assistant" / "system" role string.
+///
+/// Returns `None` for unrecognised role strings, causing the caller to skip
+/// the message.  Used by most provider extractors that share this convention.
+#[must_use]
+pub fn parse_standard_role(role_str: &str) -> Option<MessageRole> {
+    match role_str {
+        "user" => Some(MessageRole::User),
+        "assistant" => Some(MessageRole::Assistant),
+        "system" => Some(MessageRole::System),
+        _ => None,
+    }
+}
+
+/// Parse an RFC-3339 timestamp string into a UTC `DateTime`.
+///
+/// Returns `None` if the string is absent or cannot be parsed.
+#[must_use]
+pub fn parse_rfc3339_timestamp(value: &Value, key: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    value
+        .get(key)?
+        .as_str()
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .map(|t| t.with_timezone(&chrono::Utc))
+}
+
+/// Parse a Unix-seconds timestamp integer into a UTC `DateTime`.
+#[must_use]
+pub fn parse_unix_secs_timestamp(
+    value: &Value,
+    key: &str,
+) -> Option<chrono::DateTime<chrono::Utc>> {
+    value
+        .get(key)?
+        .as_i64()
+        .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+        .map(|t| t.with_timezone(&chrono::Utc))
+}
+
+/// Parse a Unix-milliseconds timestamp integer into a UTC `DateTime`.
+#[must_use]
+pub fn parse_unix_millis_timestamp(
+    value: &Value,
+    key: &str,
+) -> Option<chrono::DateTime<chrono::Utc>> {
+    value
+        .get(key)?
+        .as_i64()
+        .and_then(chrono::DateTime::from_timestamp_millis)
+        .map(|t| t.with_timezone(&chrono::Utc))
+}
 
 /// Parse a JSONL file (line-delimited JSON)
 ///

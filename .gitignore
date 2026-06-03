@@ -29,3 +29,4 @@ coverage/
 # Markdown (ignore all except READMEs)
 **/*.md
 !**/README.md
+.envrc

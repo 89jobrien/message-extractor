@@ -59,6 +59,7 @@ impl ExtractorRegistry {
     }
 
     /// Check if a provider is registered
+    #[allow(dead_code)] // Used in tests and by downstream crates
     pub fn has(&self, provider: Provider) -> bool {
         self.extractors.contains_key(&provider)
     }
@@ -138,6 +139,7 @@ impl RegistryBuilder {
     ///
     /// Useful when you have a shared extractor instance.
     #[must_use]
+    #[allow(dead_code)] // Public API — available for callers with pre-wrapped extractors
     pub fn register_arc(
         mut self,
         provider: Provider,
