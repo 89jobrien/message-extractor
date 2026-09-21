@@ -1,3 +1,5 @@
+//! Verifies creation and message-count updates for per-file state.
+
 use message_watcher::{FileState, MessageCount};
 use std::time::SystemTime;
 

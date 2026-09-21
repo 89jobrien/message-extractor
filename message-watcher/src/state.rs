@@ -1,3 +1,5 @@
+//! Tracks each session file's message count, modification time, and read offset.
+
 use crate::types::{FileOffset, MessageCount};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
@@ -73,6 +75,7 @@ mod system_time_serde {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+    /// Serializes a system time as seconds since the Unix epoch.
     pub fn serialize<S>(time: &SystemTime, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -83,6 +86,7 @@ mod system_time_serde {
         duration.as_secs().serialize(serializer)
     }
 
+    /// Deserializes Unix-epoch seconds into a system time.
     pub fn deserialize<'de, D>(deserializer: D) -> Result<SystemTime, D::Error>
     where
         D: Deserializer<'de>,

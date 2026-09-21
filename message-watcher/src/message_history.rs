@@ -65,6 +65,7 @@ impl MessageHistory {
         self.messages.read().await.iter().cloned().collect()
     }
 
+    /// Returns up to `limit` newest events in chronological order.
     pub async fn recent(&self, limit: usize) -> Vec<MessageEvent> {
         if limit == 0 {
             return Vec::new();

@@ -1,3 +1,5 @@
+//! Benchmarks buffered and streaming JSON-array message parsing.
+
 #![allow(clippy::unwrap_used)]
 
 use criterion::{Criterion, black_box, criterion_group, criterion_main};

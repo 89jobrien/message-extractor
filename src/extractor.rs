@@ -1,3 +1,5 @@
+//! Defines the provider extractor interface and conversation filtering.
+
 use crate::error::Result;
 use crate::types::{MessageRole, Provider, SimpleMessage};
 use async_trait::async_trait;

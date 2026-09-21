@@ -127,7 +127,7 @@ fn app() -> Html {
 
 ### Event Flow
 
-```
+```text
 File Change → notify → FileWatcher → Channel → SSE Handler → EventSource → Yew Hook → UI
 ```
 
@@ -198,6 +198,7 @@ cargo test file_watcher
 ## Examples
 
 See the `examples/` directory:
+
 - `basic.rs`: Simple file watching
 - `sse_server.rs`: Full SSE server
 - `yew_app.rs`: Complete Yew application

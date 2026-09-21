@@ -1,3 +1,5 @@
+//! Extracts messages from Droid's keyed JSON message arrays.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::parsing_helpers::{

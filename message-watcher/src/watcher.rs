@@ -1,3 +1,5 @@
+//! Monitors provider directories and publishes newly extracted messages.
+
 use crate::{
     extract_new_messages, sanitizer::PathSanitizer, EventBroadcaster, FileOffset, FileState,
     FileStateStore, MessageEvent, MessageHistory, MessageStore, ProviderResolver, WatcherConfig,

@@ -1,3 +1,5 @@
+//! Defines failures returned while reading and parsing provider sessions.
+
 use crate::types::Provider;
 use thiserror::Error;
 

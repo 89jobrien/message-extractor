@@ -1,3 +1,5 @@
+//! Defines normalized messages, roles, and supported providers.
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 

@@ -1,3 +1,5 @@
+//! Demonstrates extracting Claude messages from a specified session file.
+
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use message_extractor::{ExtractorRegistry, Provider};

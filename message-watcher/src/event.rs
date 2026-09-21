@@ -1,3 +1,5 @@
+//! Defines the sanitized message event sent to API and SSE clients.
+
 use crate::types::SanitizedPath;
 use message_extractor::{Provider, SimpleMessage};
 use serde::{Deserialize, Serialize};
@@ -14,6 +16,7 @@ pub struct MessageEvent {
 }
 
 impl MessageEvent {
+    /// Creates an event for an extracted message and its sanitized source path.
     pub fn new(
         provider: Provider,
         file_path: impl Into<SanitizedPath>,
@@ -26,14 +29,17 @@ impl MessageEvent {
         }
     }
 
+    /// Returns the provider that produced the message.
     pub const fn provider(&self) -> Provider {
         self.provider
     }
 
+    /// Returns the sanitized source file path.
     pub fn file_path(&self) -> &str {
         self.file_path.as_str()
     }
 
+    /// Returns the extracted message payload.
     pub const fn message(&self) -> &SimpleMessage {
         &self.message
     }

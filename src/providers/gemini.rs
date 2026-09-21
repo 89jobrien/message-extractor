@@ -1,3 +1,5 @@
+//! Extracts text parts from Gemini content histories as conversation messages.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::parsing_helpers::parse_json_array_auto_file;

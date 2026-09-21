@@ -1,3 +1,5 @@
+//! Renders the interactive browser interface for viewing extracted messages.
+
 use crate::types::{ConnectionStatus, MessageEvent};
 use gloo_console as console;
 use gloo_net::http::Request;
@@ -7,6 +9,7 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{Blob, BlobPropertyBag, HtmlElement, Url};
 use yew::prelude::*;
 
+/// Renders the message viewer and manages its filters, polling, and exports.
 #[function_component(App)]
 pub fn app() -> Html {
     let messages = use_state(Vec::<MessageEvent>::new);
@@ -795,7 +798,7 @@ fn export_messages(messages: &[&MessageEvent]) {
         }
     }
 
-    // Cleanup
+    // Release the temporary object URL after triggering the download.
     let _ = Url::revoke_object_url(&url);
 }
 

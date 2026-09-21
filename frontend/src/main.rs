@@ -1,3 +1,5 @@
+//! Starts the Yew message-viewer application in the browser.
+
 mod app;
 mod types;
 

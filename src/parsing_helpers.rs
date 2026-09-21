@@ -234,6 +234,7 @@ where
     Ok(messages)
 }
 
+/// Streams a top-level or keyed JSON array and converts matching elements to messages.
 #[allow(
     clippy::items_after_statements,
     clippy::missing_errors_doc,
@@ -372,6 +373,7 @@ where
     .map_err(std::io::Error::other)?
 }
 
+/// Parses a JSON array with buffered or streaming I/O based on file size.
 #[allow(clippy::missing_errors_doc)]
 pub async fn parse_json_array_auto_file<F>(
     path: &Path,

@@ -1,3 +1,5 @@
+//! Serves cached messages, live SSE events, and health status over HTTP.
+
 use crate::{MessageEvent, MessageStore};
 
 /// Default number of recent messages returned when the `all` query param is absent.

@@ -1,3 +1,5 @@
+//! Configures provider paths, server binding, persistence, and resource limits.
+
 use message_extractor::Provider;
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -21,26 +23,32 @@ pub struct WatcherConfig {
 }
 
 impl WatcherConfig {
+    /// Returns the session directory configured for each provider.
     pub const fn provider_paths(&self) -> &HashMap<Provider, PathBuf> {
         &self.provider_paths
     }
 
+    /// Returns the socket address used by the HTTP server.
     pub const fn server_addr(&self) -> SocketAddr {
         self.server_addr
     }
 
+    /// Returns the maximum number of events buffered for broadcast clients.
     pub const fn broadcast_capacity(&self) -> usize {
         self.broadcast_capacity
     }
 
+    /// Returns the maximum number of file-processing tasks allowed at once.
     pub const fn max_concurrent_tasks(&self) -> usize {
         self.max_concurrent_tasks
     }
 
+    /// Returns the maximum number of events retained in memory.
     pub const fn max_history_size(&self) -> usize {
         self.max_history_size
     }
 
+    /// Returns the path to the SQLite message cache.
     pub const fn cache_db_path(&self) -> &PathBuf {
         &self.cache_db_path
     }

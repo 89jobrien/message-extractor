@@ -1,3 +1,5 @@
+//! Defines API payloads and connection-state display values for the frontend.
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Deserialize, Serialize, Debug)]
@@ -23,6 +25,7 @@ pub enum ConnectionStatus {
 }
 
 impl ConnectionStatus {
+    /// Returns the status color used by the connection indicator.
     pub fn color(&self) -> &str {
         match self {
             ConnectionStatus::Connected => "#22c55e",
@@ -32,6 +35,7 @@ impl ConnectionStatus {
         }
     }
 
+    /// Formats the connection status for display.
     pub fn text(&self) -> String {
         match self {
             ConnectionStatus::Connected => "Connected".to_string(),
@@ -41,6 +45,7 @@ impl ConnectionStatus {
         }
     }
 
+    /// Returns the icon representing the connection status.
     pub fn indicator(&self) -> &str {
         match self {
             ConnectionStatus::Connected => "🟢",

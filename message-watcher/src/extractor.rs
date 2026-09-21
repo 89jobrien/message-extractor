@@ -1,3 +1,5 @@
+//! Selects newly appended messages from a complete extraction result.
+
 use message_extractor::SimpleMessage;
 
 /// Extract messages that are new (not yet seen based on previous count)

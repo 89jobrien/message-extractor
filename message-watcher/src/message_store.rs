@@ -1,3 +1,5 @@
+//! Persists deduplicated message events in a SQLite cache.
+
 use crate::MessageEvent;
 use message_extractor::Provider;
 use rusqlite::{params, Connection};
@@ -58,10 +60,12 @@ pub struct MessageStore {
 }
 
 impl MessageStore {
+    /// Creates a store backed by the database at `db_path`.
     pub const fn new(db_path: PathBuf) -> Self {
         Self { db_path }
     }
 
+    /// Creates the database directory and messages table when absent.
     #[allow(clippy::missing_errors_doc)]
     pub async fn init(&self) -> Result<(), MessageStoreError> {
         let path = self.db_path.clone();
@@ -87,6 +91,7 @@ impl MessageStore {
         .await?
     }
 
+    /// Loads all valid cached events in insertion order.
     #[allow(clippy::missing_errors_doc)]
     pub async fn load_all(&self) -> Result<Vec<MessageEvent>, MessageStoreError> {
         let path = self.db_path.clone();
@@ -106,6 +111,7 @@ impl MessageStore {
         .await?
     }
 
+    /// Loads up to `limit` newest valid events in chronological order.
     #[allow(clippy::missing_errors_doc)]
     pub async fn load_recent(&self, limit: usize) -> Result<Vec<MessageEvent>, MessageStoreError> {
         let path = self.db_path.clone();
@@ -128,6 +134,7 @@ impl MessageStore {
         .await?
     }
 
+    /// Inserts previously unseen events and returns those actually added.
     #[allow(clippy::missing_errors_doc)]
     pub async fn insert_events(
         &self,
@@ -171,6 +178,7 @@ impl MessageStore {
         .await?
     }
 
+    /// Inserts one event unless its provider, path, and index already exist.
     #[allow(clippy::missing_errors_doc)]
     pub async fn insert_event(
         &self,

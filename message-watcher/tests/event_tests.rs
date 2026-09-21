@@ -1,3 +1,5 @@
+//! Verifies message-event serialization for API clients.
+
 use chrono::Utc;
 use message_extractor::{MessageRole, Provider, SimpleMessage};
 

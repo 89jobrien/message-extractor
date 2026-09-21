@@ -1,3 +1,5 @@
+//! Watches provider sessions and exposes extracted messages over HTTP and SSE.
+
 mod config;
 mod event;
 mod event_broadcaster;

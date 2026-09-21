@@ -1,3 +1,5 @@
+//! Verifies provider extraction against representative session fixtures.
+
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use message_extractor::*;

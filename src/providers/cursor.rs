@@ -1,3 +1,5 @@
+//! Extracts messages from Cursor's keyed JSON conversation arrays.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::parsing_helpers::{

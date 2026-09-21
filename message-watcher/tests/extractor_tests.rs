@@ -1,3 +1,5 @@
+//! Verifies selection of messages appended since the previous extraction.
+
 use chrono::Utc;
 use message_extractor::{MessageRole, SimpleMessage};
 

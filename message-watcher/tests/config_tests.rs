@@ -1,3 +1,5 @@
+//! Verifies the watcher's default provider paths, address, and capacities.
+
 use message_extractor::Provider;
 
 #[test]

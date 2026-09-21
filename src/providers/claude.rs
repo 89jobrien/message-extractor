@@ -1,3 +1,5 @@
+//! Extracts user and assistant messages from Claude JSONL sessions.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::types::{MessageRole, Provider, SimpleMessage};

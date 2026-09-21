@@ -1,3 +1,5 @@
+//! Extracts role, content, and timestamps from Codex JSONL sessions.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::parsing_helpers::{parse_rfc3339_timestamp, parse_standard_role};

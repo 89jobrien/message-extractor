@@ -1,3 +1,5 @@
+//! Discovers, lists, and extracts session files for a selected provider.
+
 use message_extractor::{ExtractorRegistry, Provider};
 use std::path::Path;
 use std::path::PathBuf;

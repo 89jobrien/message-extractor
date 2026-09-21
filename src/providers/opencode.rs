@@ -1,3 +1,5 @@
+//! Extracts role, content, and creation time from `OpenCode` JSONL sessions.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::parsing_helpers::{parse_jsonl_file, parse_rfc3339_timestamp, parse_standard_role};

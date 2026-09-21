@@ -39,6 +39,7 @@ Output in `dist/` directory.
 **Problem**: Status shows "🔴 Error: Connection error"
 
 **Solutions**:
+
 1. Verify backend is running: `curl http://localhost:3030/health`
 2. Check browser console for CORS errors
 3. Try different browser (Firefox, Chrome)
@@ -49,6 +50,7 @@ Output in `dist/` directory.
 **Problem**: Shows "Waiting for messages..." indefinitely
 
 **Solutions**:
+
 1. Check connection status (should be 🟢 Connected)
 2. Verify backend has session files to read
 3. Open browser dev tools and check Network tab for `/messages` responses
@@ -59,6 +61,7 @@ Output in `dist/` directory.
 **Problem**: Dark mode resets on page reload
 
 **Solutions**:
+
 1. Check if localStorage is enabled in browser
 2. Try in incognito/private mode to rule out extensions
 3. Clear site data and try again
@@ -68,6 +71,7 @@ Output in `dist/` directory.
 **Problem**: Clicking EXPORT doesn't download file
 
 **Solutions**:
+
 1. Check browser's download blocker
 2. Look for JavaScript errors in console
 3. Verify messages are actually filtered (count > 0)
@@ -78,15 +82,21 @@ Output in `dist/` directory.
 **Problem**: `trunk serve` or `trunk build` fails
 
 **Solutions**:
+
 1. Ensure wasm32-unknown-unknown target is installed:
+
    ```bash
    rustup target add wasm32-unknown-unknown
    ```
+
 2. Update trunk:
+
    ```bash
    cargo install --locked trunk --force
    ```
+
 3. Clean and rebuild:
+
    ```bash
    trunk clean
    trunk serve
@@ -97,6 +107,7 @@ Output in `dist/` directory.
 **Problem**: Browser tab uses excessive CPU
 
 **Solutions**:
+
 1. Reduce update frequency (not currently configurable)
 2. Enable conversational filter to reduce message count
 3. Clear message history by reloading page
@@ -110,17 +121,20 @@ Output in `dist/` directory.
 ## Features
 
 ### Message Monitoring
+
 - **HTTP refresh**: Fetches recent messages on a timer
 - **Manual reload**: Refresh button to re-fetch recent messages
 - **Full history**: Load all messages on demand
 
 ### Powerful Filtering
+
 - **Provider filter**: Show only Claude, Cursor, Copilot, etc.
 - **Conversational mode**: Hide system messages and XML content
 - **Full-text search**: Find messages with highlighting
 - **Dynamic counts**: See "N messages (filtered from M)"
 
 ### User Interface
+
 - **Dark/Light mode**: Toggle with localStorage persistence
 - **Expandable messages**: Click to expand/collapse
 - **Session browser**: Shows which session each message is from
@@ -129,6 +143,7 @@ Output in `dist/` directory.
 - **Timestamps**: Relative time display
 
 ### Export & Analysis
+
 - **JSON export**: Download filtered messages
 - **Search highlighting**: Matches highlighted in yellow
 - **Code block rendering**: Syntax-aware display
@@ -167,12 +182,12 @@ Output in `dist/` directory.
 
 ## Keyboard Shortcuts
 
-| Key | Action |
-|-----|--------|
-| Click message | Expand/collapse |
-| CTRL button | Toggle control panel |
-| Search + type | Filter messages |
-| CLR button | Clear search |
+| Key           | Action               |
+| ------------- | -------------------- |
+| Click message | Expand/collapse      |
+| CTRL button   | Toggle control panel |
+| Search + type | Filter messages      |
+| CLR button    | Clear search         |
 
 ## Configuration
 
@@ -181,6 +196,7 @@ Output in `dist/` directory.
 The frontend requests `http://localhost:3030/messages`. To change this:
 
 Edit `src/app.rs` where the URL is constructed:
+
 ```rust
 "http://your-backend:3030/messages?limit=500"
 ```
@@ -188,6 +204,7 @@ Edit `src/app.rs` where the URL is constructed:
 ### Customizing Styles
 
 All styles are inline in `app.rs`. To customize:
+
 - Colors: Search for hex colors like `#3b82f6`
 - Fonts: Change `'SF Mono', 'Monaco', 'Courier New'`
 - Layout: Modify `max-width`, `padding`, `gap` values

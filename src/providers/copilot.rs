@@ -1,3 +1,5 @@
+//! Extracts messages from Copilot's keyed JSON history arrays.
+
 use crate::error::Result;
 use crate::extractor::MessageExtractor;
 use crate::parsing_helpers::{

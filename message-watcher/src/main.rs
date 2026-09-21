@@ -1,3 +1,5 @@
+//! Runs the session-file watcher and its localhost HTTP/SSE server.
+
 use message_extractor::providers::{
     ClaudeExtractor, CodexExtractor, CopilotExtractor, CursorExtractor, DroidExtractor,
     GeminiExtractor, OpenCodeExtractor,

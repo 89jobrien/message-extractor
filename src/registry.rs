@@ -1,3 +1,5 @@
+//! Registers and resolves message extractors by provider.
+
 use crate::extractor::MessageExtractor;
 use crate::providers::{
     ClaudeExtractor, CodexExtractor, CopilotExtractor, CursorExtractor, DroidExtractor,

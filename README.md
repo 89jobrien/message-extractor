@@ -45,6 +45,7 @@ You'll see messages from all your AI assistants streaming in real-time! 🎉
 ## Features
 
 ### Core Library
+
 - **Trait-based design** for extensible provider support
 - **Async I/O** for efficient file processing
 - **Type-safe** error handling with `thiserror`
@@ -58,6 +59,7 @@ You'll see messages from all your AI assistants streaming in real-time! 🎉
   - Cursor
 
 ### Watcher Service
+
 - **Real-time monitoring** with `notify` file watcher
 - **Incremental reading** - only new messages, not entire files
 - **SSE streaming** to multiple clients
@@ -65,6 +67,7 @@ You'll see messages from all your AI assistants streaming in real-time! 🎉
 - **Concurrency control** prevents resource exhaustion
 
 ### Web Frontend
+
 - **Live message feed** with auto-scroll
 - **Filter by provider** (Claude, Cursor, etc.)
 - **Search messages** with highlighting
@@ -90,6 +93,7 @@ The core library that knows how to parse each AI assistant's session format.
 **Documentation**: See [ARCHITECTURE.md](ARCHITECTURE.md#1-message-extractor-core-library)
 
 **Quick example:**
+
 ```rust
 let registry = ExtractorRegistry::new();
 let messages = registry
@@ -106,6 +110,7 @@ Real-time file watcher that monitors your AI assistant directories and broadcast
 **Documentation**: [message-watcher/README.md](message-watcher/README.md)
 
 **Features:**
+
 - Type-state pattern for lifecycle safety
 - Bounded message history (10k limit)
 - Semaphore-based concurrency control
@@ -119,6 +124,7 @@ Yew-based WebAssembly frontend for visualizing message streams.
 **Documentation**: [frontend/README.md](frontend/README.md)
 
 **Features:**
+
 - Real-time SSE connection
 - Provider and text filtering
 - Dark mode support
@@ -200,33 +206,40 @@ let extractor = registry.get(Provider::Claude)?;
 ## Provider Details
 
 ### Claude
+
 - **Format**: JSONL (line-delimited JSON)
 - **Location**: `~/.claude/projects/*.jsonl`
 - **Content**: Supports both string and array content blocks
 
 ### Codex
+
 - **Format**: JSONL
 - **Fields**: `role`, `content`, `timestamp`
 
 ### Copilot
+
 - **Format**: JSON
 - **Structure**: `{ "history": [...] }`
 - **Timestamp**: Unix timestamp (seconds)
 
 ### Gemini
+
 - **Format**: JSON
 - **Structure**: `{ "contents": [...] }`
 - **Content**: Parts array with text blocks
 
 ### OpenCode
+
 - **Format**: JSONL
 - **Fields**: `role`, `content`, `created_at`
 
 ### Droid
+
 - **Format**: JSON
 - **Structure**: `{ "messages": [...] }`
 
 ### Cursor
+
 - **Format**: JSON
 - **Structure**: `{ "conversation": [...] }`
 - **Timestamp**: Unix timestamp (milliseconds)
@@ -323,13 +336,16 @@ impl MessageExtractor for NewProviderExtractor {
 **Problem**: Frontend shows "Waiting for messages..." but files exist.
 
 **Solutions**:
+
 1. Check if watcher is running:
+
    ```bash
    curl http://localhost:3030/health
    # Should return: OK
    ```
 
 2. Check if your AI assistant files are in the expected locations:
+
    ```bash
    ls ~/.claude/projects/*.jsonl
    ls ~/.cursor/sessions/*.json
@@ -337,6 +353,7 @@ impl MessageExtractor for NewProviderExtractor {
    ```
 
 3. Check watcher logs for errors:
+
    ```bash
    # Look for "Failed to extract messages" or "Unknown provider"
    ```
@@ -350,11 +367,14 @@ impl MessageExtractor for NewProviderExtractor {
 **Problem**: Frontend shows "Connection error".
 
 **Solutions**:
+
 1. Verify backend is running on port 3030
 2. Check for port conflicts:
+
    ```bash
    lsof -i :3030
    ```
+
 3. Try restarting both backend and frontend
 
 ### High Memory Usage
@@ -362,11 +382,14 @@ impl MessageExtractor for NewProviderExtractor {
 **Problem**: Watcher using too much memory.
 
 **Solutions**:
+
 1. The message history is bounded to 10,000 messages by default
 2. Reduce it in `message-watcher/src/config.rs`:
+
    ```rust
    max_history_size: 5_000  // Lower limit
    ```
+
 3. Check for excessive file changes triggering many extractions
 
 ### Missing Providers
@@ -374,6 +397,7 @@ impl MessageExtractor for NewProviderExtractor {
 **Problem**: Some providers don't show up.
 
 **Solutions**:
+
 1. Verify the provider's directory exists
 2. Check that you have session files in that directory
 3. Ensure session files are valid JSON/JSONL
@@ -383,15 +407,20 @@ impl MessageExtractor for NewProviderExtractor {
 **Problem**: `cargo build` fails.
 
 **Solutions**:
+
 1. Update Rust toolchain:
+
    ```bash
    rustup update stable
    ```
+
 2. Clean and rebuild:
+
    ```bash
    cargo clean
    cargo build
    ```
+
 3. Check that all dependencies are available
 
 ### Frontend Not Loading
@@ -399,10 +428,12 @@ impl MessageExtractor for NewProviderExtractor {
 **Problem**: Browser shows blank page.
 
 **Solutions**:
+
 1. Check browser console for errors
 2. Verify WebAssembly is enabled
 3. Clear browser cache
 4. Rebuild frontend:
+
    ```bash
    cd frontend
    trunk clean
@@ -428,6 +459,7 @@ A: Yes, but you must add authentication first. See [Security Documentation](mess
 
 **Q: How do I export all my conversations?**
 A: Use the "EXPORT" button in the UI, or use the library directly:
+
 ```rust
 let messages = registry.get(provider)?.extract_messages(path).await?;
 let json = serde_json::to_string_pretty(&messages)?;

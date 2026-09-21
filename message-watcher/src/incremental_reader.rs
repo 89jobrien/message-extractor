@@ -71,6 +71,7 @@ async fn collect_lines(reader: &mut BufReader<File>) -> io::Result<Vec<String>> 
     Ok(lines)
 }
 
+/// Reads non-empty JSONL lines from `offset` through the end of `path`.
 pub async fn read_jsonl_from_offset(path: &Path, offset: FileOffset) -> io::Result<Vec<String>> {
     let file = File::open(path).await?;
     let mut reader = BufReader::new(file);

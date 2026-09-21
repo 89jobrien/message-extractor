@@ -1,3 +1,5 @@
+//! Verifies SQLite message persistence, ordering, limits, and deduplication.
+
 use message_extractor::{MessageRole, Provider, SimpleMessage};
 use message_watcher::{MessageEvent, MessageStore};
 use tempfile::tempdir;

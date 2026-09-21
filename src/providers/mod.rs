@@ -1,3 +1,5 @@
+//! Provides session-format extractors for each supported coding assistant.
+
 pub mod claude;
 pub mod codex;
 pub mod copilot;

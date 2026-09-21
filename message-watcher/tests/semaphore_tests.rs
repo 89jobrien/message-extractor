@@ -1,3 +1,5 @@
+//! Verifies configured and observed limits on concurrent watcher tasks.
+
 use message_watcher::WatcherConfig;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -58,7 +60,7 @@ async fn test_semaphore_behavior_with_real_workload() {
             // Simulate work
             sleep(Duration::from_millis(10)).await;
 
-            // Decrement
+            // Release this task's slot in the observed concurrency count.
             count.fetch_sub(1, Ordering::SeqCst);
         });
 
